@@ -78,7 +78,9 @@ PYTHONPATH=. python eval/eval_rgs.py \
   --checkpoint models/rgs/best.pt \
   --output reports/eval/metrics.csv \
   --hidden-dim 128 --horizon 12 \
-  --fallback-ratio 0.9
+  --fallback-ratio 0.85 \
+  --refine-line-search \
+  --proposals 2 --alpha-jitter 0.10   # best-of-2 proposals (optional)
 ```
 
 Produces per-sample metrics, a domain/κ-bin summary, and run provenance.
@@ -96,6 +98,11 @@ PYTHONPATH=. python eval/ablate.py \
 
 Each configuration gets its own run folder (`reports/ablations_runs/<config>/`) with
 checkpoints, evaluation metrics, meta, and environment snapshots.
+
+### 5.1 Optional: proposal diversity without retraining
+
+You can diversify proposals at inference without dropout by perturbing the per-step
+step sizes with `--alpha-jitter`. Example: `--proposals 3 --alpha-jitter 0.1`.
 
 ### 6. Stress tests (optional)
 
@@ -129,7 +136,8 @@ dataset_root/    # (ignored) generated dataset hierarchy
 - **Training loop** enforces Jacobi scaling, residual penalties to avoid
   regressions, cosine LR, grad clipping, and stage-aware early stopping.
 - **Evaluation fallback** only accepts the neural initialiser if its residual
-  beats Jacobi by the `fallback_ratio` threshold.
+  beats Jacobi by the `fallback_ratio` threshold (default 0.85). A one-step line
+  search refinement is applied before this check.
 - **Reproducibility**: every training/eval run logs command line, git SHA,
   manifest hashes, and `pip freeze` snapshot.
 

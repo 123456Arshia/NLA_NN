@@ -110,6 +110,51 @@ def compute_loss(
     return loss / max(len(node_counts), 1), ratios
 
 
+def residual_ratio_loss(
+    x: torch.Tensor,
+    residuals: Sequence[torch.Tensor],
+    block_A: sparse.csr_matrix,
+    node_counts: Sequence[int],
+    b_vec: torch.Tensor,
+    spd_flags: Sequence[bool],
+    eps: float = 1e-20,
+) -> torch.Tensor:
+    # Use final residual only
+    r_final = residuals[-1]
+    # Compute A r once for the whole block to reuse per segment
+    Ar_full = sparse_matvec(block_A, r_final)
+    loss = torch.zeros((), dtype=r_final.dtype, device=r_final.device)
+    start = 0
+    for idx, seg in enumerate(node_counts):
+        end = start + seg
+        r_seg = r_final[start:end]
+        Ar_seg = Ar_full[start:end]
+        # Baseline from Jacobi warmstart
+        diag = torch.from_numpy(block_A[start:end, start:end].diagonal()).to(r_final.device, dtype=r_final.dtype)
+        safe_diag = torch.where(torch.abs(diag) > 0, diag, torch.ones_like(diag))
+        x_jac = b_vec[start:end] / safe_diag
+        r_jac = (sparse_matvec(block_A[start:end, start:end], x_jac) - b_vec[start:end])
+        base = torch.clamp((r_jac @ r_jac), min=eps)
+
+        # Loss on final residual
+        num = (r_seg @ r_seg)
+        loss1 = 0.5 * torch.log(torch.clamp(num / base, min=eps))
+        seg_loss = loss1
+
+        # Optional 1-step PSD unroll for SPD segments: r1 = r - alpha * A r
+        if bool(spd_flags[idx]):
+            den = torch.clamp((r_seg @ Ar_seg), min=eps)
+            alpha = torch.clamp(num / den, min=0.0)
+            r1 = r_seg - alpha * Ar_seg
+            num1 = (r1 @ r1)
+            loss2 = 0.5 * torch.log(torch.clamp(num1 / base, min=eps))
+            seg_loss = seg_loss + loss2
+
+        loss = loss + seg_loss
+        start = end
+    return loss / max(len(node_counts), 1)
+
+
 def monotone_penalty(ratios: List[torch.Tensor], weight: float) -> torch.Tensor:
     if weight <= 0 or not ratios:
         ref = ratios[0] if ratios else torch.tensor(0.0, dtype=torch.double)
@@ -355,7 +400,7 @@ def train(args: argparse.Namespace) -> None:
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False, collate_fn=collate)
 
     model = RecurrentGraphSolver(
-        node_dim=3,
+        node_dim=5,
         edge_dim=3,
         hidden_dim=args.hidden_dim,
         horizon=args.max_horizon,
@@ -446,9 +491,22 @@ def train(args: argparse.Namespace) -> None:
             b_norms = graph.scaling["b_norm"].to(device)
             _, residuals = model(graph, block_A, b_vec, return_residuals=True)
             horizon = min(stage.horizon, len(residuals))
-            base_loss, ratios = compute_loss(residuals[:horizon], weights[:horizon], node_counts, b_norms)
-            penalty = monotone_penalty(ratios, args.monotone_weight)
-            loss = base_loss + penalty
+            if args.loss_mode == "res_ratio":
+                base_loss = residual_ratio_loss(
+                    x=torch.zeros_like(b_vec),  # x not needed for ratio loss with r and Ar
+                    residuals=residuals[:horizon],
+                    block_A=block_A,
+                    node_counts=node_counts,
+                    b_vec=b_vec,
+                    spd_flags=spd_flags,
+                )
+                # Monotone penalty still helps stabilise early steps
+                penalty = monotone_penalty([torch.linalg.norm(r) for r in residuals[:horizon]], 0.0)
+                loss = base_loss + penalty
+            else:
+                base_loss, ratios = compute_loss(residuals[:horizon], weights[:horizon], node_counts, b_norms)
+                penalty = monotone_penalty(ratios, args.monotone_weight)
+                loss = base_loss + penalty
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=args.grad_clip)
             optimizer.step()
@@ -534,6 +592,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-gru", action="store_true", help="Disable GRU updates and use MLP residual updates")
     parser.add_argument("--edge-mode", choices=["dir", "sym"], default="dir", help="Edge feature mode (directed vs symmetric)")
     parser.add_argument("--monotone-weight", type=float, default=0.0, help="Penalty weight for non-monotonic residual sequences")
+    parser.add_argument("--loss-mode", choices=["multi_horizon", "res_ratio"], default="multi_horizon", help="Training loss mode")
     parser.add_argument(
         "--curriculum-bins",
         nargs="*",

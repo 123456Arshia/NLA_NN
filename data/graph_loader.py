@@ -38,14 +38,11 @@ def csr_to_graph(A: sparse.csr_matrix, b: np.ndarray) -> GraphBatch:
         b_norm = 1.0
     b_scaled = b / b_norm
 
-    node_feat = np.stack(
-        [
-            np.abs(b_scaled),
-            np.abs(A_scaled).sum(axis=1).A1,
-            np.array(A_scaled.getnnz(axis=1), dtype=np.float64),
-        ],
-        axis=1,
-    )
+    row_l1 = np.abs(A_scaled).sum(axis=1).A1
+    row_l2 = np.sqrt((A_scaled.multiply(A_scaled)).sum(axis=1).A1)
+    degree = np.array(A_scaled.getnnz(axis=1), dtype=np.float64)
+    inv_diag = D_inv  # informative across domains even after scaling
+    node_feat = np.stack([np.abs(b_scaled), row_l1, row_l2, degree, inv_diag], axis=1)
 
     edge_row, edge_col = A_scaled.nonzero()
     data = A_scaled.data

@@ -32,7 +32,7 @@ def main() -> None:
     records = read_manifest(args.manifest)
 
     model = RecurrentGraphSolver(
-        node_dim=3,
+        node_dim=5,
         edge_dim=3,
         hidden_dim=args.hidden_dim,
         horizon=args.horizon,
@@ -57,9 +57,38 @@ def main() -> None:
         graph = apply_edge_mode(graph, args.edge_mode)
         b_t = graph.b
 
-        with torch.no_grad():
-            x_hat, residuals = model(graph, A, b_t, return_residuals=True)
-        rgs_residual = normalized_residual(A, x_hat.cpu().numpy(), b)
+        # Generate K proposals and keep the best by residual
+        x_candidates: List[torch.Tensor] = []
+        rnorms: List[float] = []
+        K = max(1, int(args.proposals))
+        for _ in range(K):
+            if args.enable_dropout:
+                model.train()
+            else:
+                model.eval()
+            with torch.no_grad():
+                # Optional alpha jitter to diversify proposals without retraining
+                alpha_scale = None
+                if args.alpha_jitter > 0:
+                    jitter = (1.0 + (2.0 * np.random.rand(model.horizon) - 1.0) * float(args.alpha_jitter))
+                    alpha_scale = torch.from_numpy(jitter).to(b_t).double()
+                x_tmp, residuals = model(graph, A, b_t, return_residuals=True, alpha_scale=alpha_scale)
+            rn = normalized_residual(A, x_tmp.detach().cpu().numpy(), b)
+            x_candidates.append(x_tmp)
+            rnorms.append(rn)
+        best_idx = int(np.argmin(rnorms))
+        x_hat = x_candidates[best_idx]
+        rgs_residual = rnorms[best_idx]
+
+        # Optional one-step line-search refinement
+        if args.refine_line_search:
+            x_np = x_hat.detach().cpu().numpy()
+            if meta.get("spd", False):
+                x_np = sd_refine_spd_numpy(x_np, A, b)
+            else:
+                x_np = line_search_once_numpy(x_np, A, b)
+            rgs_residual = normalized_residual(A, x_np, b)
+            x_hat = torch.from_numpy(x_np).to(b_t).double()
 
         jacobi_init = jacobi_initial_guess(A, b)
         jacobi_residual = normalized_residual(A, jacobi_init, b)
@@ -130,9 +159,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--fallback-ratio",
         type=float,
-        default=0.9,
+        default=0.85,
         help="Require RGS residual <= ratio * Jacobi residual to accept RGS initialisation",
     )
+    parser.add_argument("--refine-line-search", action="store_true", default=True, help="Enable one-step line-search refinement")
+    parser.add_argument("--proposals", type=int, default=1, help="Number of proposals (best-of-K)")
+    parser.add_argument("--enable-dropout", action="store_true", help="Enable dropout during proposals to diversify")
+    parser.add_argument("--alpha-jitter", type=float, default=0.0, help="Scale step sizes per-step by Uniform(1±jitter) for K proposals")
     parser.add_argument("--global-seed", type=int, default=0, help="Seed for deterministic evaluation bookkeeping")
     return parser.parse_args()
 
@@ -174,6 +207,27 @@ def apply_edge_mode(graph: GraphBatch, mode: str) -> GraphBatch:
             rest = torch.zeros_like(attr[:, 1:])
             graph.edge_attr = torch.cat([first, rest], dim=1)
     return graph
+
+
+def line_search_once_numpy(x: np.ndarray, A: sparse.csr_matrix, b: np.ndarray, eps: float = 1e-12) -> np.ndarray:
+    r = b - A.dot(x)
+    d = r  # minimal-residual direction
+    Ad = A.dot(d)
+    num = float(Ad @ r)
+    den = float(Ad @ Ad)
+    if den > eps:
+        x = x + (num / den) * d
+    return x
+
+
+def sd_refine_spd_numpy(x: np.ndarray, A: sparse.csr_matrix, b: np.ndarray, eps: float = 1e-12) -> np.ndarray:
+    r = b - A.dot(x)
+    Ar = A.dot(r)
+    num = float(r @ r)
+    den = float(r @ Ar)
+    if den > eps and den > 0:
+        x = x + (num / den) * r
+    return x
 
 
 def jacobi_initial_guess(A: sparse.csr_matrix, b: np.ndarray) -> np.ndarray:
