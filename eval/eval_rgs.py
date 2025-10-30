@@ -1,0 +1,352 @@
+"""Evaluate RGS checkpoints and report iteration savings vs CG/GMRES baselines."""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import math
+import pathlib
+import random
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+import torch
+from scipy import sparse
+from scipy.io import mmread
+from scipy.sparse import linalg as spla
+
+from data.graph_loader import GraphBatch, csr_to_graph
+from models import RecurrentGraphSolver
+
+
+def main() -> None:
+    args = parse_args()
+    set_seed(args.global_seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    records = read_manifest(args.manifest)
+
+    model = RecurrentGraphSolver(
+        node_dim=3,
+        edge_dim=3,
+        hidden_dim=args.hidden_dim,
+        horizon=args.horizon,
+        use_gru=not args.no_gru,
+    ).to(device).double()
+    state = torch.load(args.checkpoint, map_location=device)
+    model.load_state_dict(state["model"] if isinstance(state, dict) and "model" in state else state)
+    model.eval()
+
+    rows: List[Dict] = []
+    for record in records:
+        sample_dir = args.dataset_root / record["path"]
+        meta = json.loads((sample_dir / "meta.json").read_text())
+        A = mmread(sample_dir / "A.mtx").tocsr()
+        b = np.load(sample_dir / "b.npy")
+        if b.ndim > 1:
+            b = b[:, 0]
+        b = b.astype(np.float64)
+
+        graph = csr_to_graph(A, b)
+        graph = move_graph_to_device(graph, device)
+        graph = apply_edge_mode(graph, args.edge_mode)
+        b_t = graph.b
+
+        with torch.no_grad():
+            x_hat, residuals = model(graph, A, b_t, return_residuals=True)
+        rgs_residual = normalized_residual(A, x_hat.cpu().numpy(), b)
+
+        jacobi_init = jacobi_initial_guess(A, b)
+        jacobi_residual = normalized_residual(A, jacobi_init, b)
+        zero_residual = normalized_residual(A, np.zeros_like(b), b)
+        gs_init = gauss_seidel_step(A, b, np.zeros_like(b))
+        gs_residual = normalized_residual(A, gs_init, b)
+
+        threshold = args.fallback_ratio * jacobi_residual
+        use_rgs = rgs_residual <= threshold
+        init_vec = x_hat.cpu().numpy() if use_rgs else jacobi_init
+        init_label = "rgs" if use_rgs else "jacobi"
+
+        method = "cg" if meta.get("spd", False) else "gmres"
+
+        base_zero = run_solver(A, b, method=method, init=None, precondition=False)
+        base_jacobi = run_solver(A, b, method=method, init=None, precondition=True)
+        eval_rgs = run_solver(A, b, method=method, init=init_vec, precondition=True)
+
+        rows.append(
+            {
+                "path": record["path"],
+                "domain": record.get("domain"),
+                "kappa_bin": record.get("kappa_bin") or meta.get("kappa_bin") or kappa_bin(meta.get("kappa_est")),
+                "method": method,
+                "init_used": init_label,
+                "residual_zero": zero_residual,
+                "residual_jacobi": jacobi_residual,
+                "residual_gauss_seidel": gs_residual,
+                "residual_rgs": rgs_residual,
+                "iters_zero": base_zero.iterations,
+                "iters_jacobi": base_jacobi.iterations,
+                "iters_rgs": eval_rgs.iterations,
+                "delta_iters_vs_zero": base_zero.iterations - eval_rgs.iterations,
+                "delta_iters_vs_jacobi": base_jacobi.iterations - eval_rgs.iterations,
+                "ms_zero": base_zero.wall_ms,
+                "ms_jacobi": base_jacobi.wall_ms,
+                "ms_rgs": eval_rgs.wall_ms,
+                "delta_ms_vs_zero": base_zero.wall_ms - eval_rgs.wall_ms,
+                "delta_ms_vs_jacobi": base_jacobi.wall_ms - eval_rgs.wall_ms,
+                "final_res_zero": base_zero.residual,
+                "final_res_jacobi": base_jacobi.residual,
+                "final_res_rgs": eval_rgs.residual,
+                "fallback_threshold": threshold,
+                "used_rgs": use_rgs,
+            }
+        )
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    write_csv(rows, args.output)
+    summary = aggregate(rows)
+    summary_path = args.output.parent / "summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
+    write_meta(args.output.parent / "meta.json", args, summary_path)
+    write_env_snapshot(args.output.parent / "env.txt")
+    print(f"Wrote {len(rows)} rows to {args.output} and summary to {summary_path}")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Evaluate RGS initialisations vs CG/GMRES")
+    parser.add_argument("--manifest", type=pathlib.Path, required=True)
+    parser.add_argument("--dataset-root", type=pathlib.Path, required=True)
+    parser.add_argument("--checkpoint", type=pathlib.Path, required=True)
+    parser.add_argument("--output", type=pathlib.Path, required=True, help="CSV file for per-sample metrics")
+    parser.add_argument("--hidden-dim", type=int, default=128)
+    parser.add_argument("--horizon", type=int, default=8)
+    parser.add_argument("--no-gru", action="store_true", help="Disable GRU updates (match training ablations)")
+    parser.add_argument("--edge-mode", choices=["dir", "sym"], default="dir", help="Edge feature mode used at train time")
+    parser.add_argument(
+        "--fallback-ratio",
+        type=float,
+        default=0.9,
+        help="Require RGS residual <= ratio * Jacobi residual to accept RGS initialisation",
+    )
+    parser.add_argument("--global-seed", type=int, default=0, help="Seed for deterministic evaluation bookkeeping")
+    return parser.parse_args()
+
+
+def read_manifest(path: pathlib.Path) -> List[Dict]:
+    rows: List[Dict] = []
+    with path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                rows.append(json.loads(line))
+    return rows
+
+
+def set_seed(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+
+def move_graph_to_device(graph: GraphBatch, device: torch.device) -> GraphBatch:
+    graph.node_feat = graph.node_feat.to(device)
+    graph.edge_index = graph.edge_index.to(device)
+    graph.edge_attr = graph.edge_attr.to(device)
+    graph.diag = graph.diag.to(device)
+    graph.b = graph.b.to(device)
+    for key, value in graph.scaling.items():
+        graph.scaling[key] = value.to(device)
+    return graph
+
+
+def apply_edge_mode(graph: GraphBatch, mode: str) -> GraphBatch:
+    if mode == "sym":
+        attr = graph.edge_attr
+        if attr.size(1) >= 1:
+            first = torch.abs(attr[:, :1])
+            rest = torch.zeros_like(attr[:, 1:])
+            graph.edge_attr = torch.cat([first, rest], dim=1)
+    return graph
+
+
+def jacobi_initial_guess(A: sparse.csr_matrix, b: np.ndarray) -> np.ndarray:
+    diag = A.diagonal()
+    safe_diag = np.where(np.abs(diag) > 0, diag, 1.0)
+    return b / safe_diag
+
+
+def gauss_seidel_step(A: sparse.csr_matrix, b: np.ndarray, x0: np.ndarray) -> np.ndarray:
+    x = x0.copy()
+    A = A.tocsr()
+    diag = A.diagonal()
+    safe_diag = np.where(np.abs(diag) > 0, diag, 1.0)
+    for i in range(A.shape[0]):
+        row_start, row_end = A.indptr[i], A.indptr[i + 1]
+        row_indices = A.indices[row_start:row_end]
+        row_data = A.data[row_start:row_end]
+        sum_ax = 0.0
+        for idx, value in zip(row_indices, row_data):
+            if idx != i:
+                sum_ax += value * x[idx]
+        x[i] = (b[i] - sum_ax) / safe_diag[i]
+    return x
+
+
+def normalized_residual(A: sparse.csr_matrix, x: np.ndarray, b: np.ndarray) -> float:
+    r = A.dot(x) - b
+    denom = np.linalg.norm(b)
+    return float(np.linalg.norm(r) / denom if denom > 0 else np.linalg.norm(r))
+
+
+@dataclass
+class SolverResult:
+    iterations: int
+    residual: float
+    wall_ms: float
+
+
+def run_solver(
+    A: sparse.csr_matrix,
+    b: np.ndarray,
+    *,
+    method: str,
+    init: Optional[np.ndarray] = None,
+    precondition: bool = False,
+) -> SolverResult:
+    M = None
+    if precondition:
+        diag = A.diagonal()
+        safe_diag = np.where(np.abs(diag) > 0, diag, 1.0)
+        M = sparse.diags(1.0 / safe_diag)
+
+    maxiter = A.shape[0] * 10
+    x0 = init if init is not None else np.zeros_like(b)
+
+    counter = {"k": 0}
+
+    def callback(_):
+        counter["k"] += 1
+
+    start = time.perf_counter()
+    if method == "cg":
+        x, info = spla.cg(A, b, x0=x0, M=M, tol=1e-8, maxiter=maxiter, callback=callback)
+    else:
+        restart = min(50, max(10, A.shape[0] // 4))
+        x, info = spla.gmres(
+            A,
+            b,
+            x0=x0,
+            M=M,
+            tol=1e-8,
+            maxiter=maxiter,
+            restart=restart,
+            callback=callback,
+            callback_type="legacy",
+        )
+    wall_ms = (time.perf_counter() - start) * 1000.0
+
+    iterations = counter["k"] if counter["k"] > 0 else (info if info > 0 else maxiter)
+    residual = normalized_residual(A, x, b)
+    return SolverResult(iterations=iterations, residual=residual, wall_ms=wall_ms)
+
+
+def write_csv(rows: List[Dict], path: pathlib.Path) -> None:
+    if not rows:
+        raise ValueError("No evaluation rows to write.")
+    fieldnames = sorted({key for row in rows for key in row.keys()})
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+
+
+def aggregate(rows: List[Dict]) -> Dict:
+    buckets: Dict[Tuple[str, str], Dict[str, List[float]]] = defaultdict(lambda: defaultdict(list))
+    usage: Dict[Tuple[str, str], List[bool]] = defaultdict(list)
+    for row in rows:
+        key = (row.get("domain", "unknown"), row.get("kappa_bin", "unknown"))
+        buckets[key]["delta_iters_vs_zero"].append(row["delta_iters_vs_zero"])
+        buckets[key]["delta_iters_vs_jacobi"].append(row["delta_iters_vs_jacobi"])
+        buckets[key]["residual_rgs"].append(row["residual_rgs"])
+        usage[key].append(bool(row.get("used_rgs", False)))
+
+    summary = {}
+    for (domain, kbin), metrics in buckets.items():
+        used = usage[(domain, kbin)]
+        summary.setdefault(domain, {})[kbin] = {
+            "median_delta_iters_vs_zero": float(np.median(metrics["delta_iters_vs_zero"])),
+            "median_delta_iters_vs_jacobi": float(np.median(metrics["delta_iters_vs_jacobi"])),
+            "median_rgs_residual": float(np.median(metrics["residual_rgs"])),
+            "rgs_usage_rate": float(sum(used) / len(used)) if used else float("nan"),
+        }
+    return summary
+
+
+def sha256_of(path: pathlib.Path) -> Optional[str]:
+    if path is None or not path.exists():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(8192), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def current_git_sha() -> Optional[str]:
+    try:
+        return (
+            subprocess.check_output(["git", "rev-parse", "HEAD"], stderr=subprocess.DEVNULL)
+            .decode("utf-8")
+            .strip()
+        )
+    except Exception:
+        return None
+
+
+def write_meta(path: pathlib.Path, args: argparse.Namespace, summary_path: pathlib.Path) -> None:
+    meta = {
+        "cmdline": list(sys.argv),
+        "global_seed": args.global_seed,
+        "dataset_root": str(args.dataset_root),
+        "manifest": str(args.manifest),
+        "manifest_sha256": sha256_of(args.manifest),
+        "checkpoint": str(args.checkpoint),
+        "horizon": args.horizon,
+        "hidden_dim": args.hidden_dim,
+        "edge_mode": args.edge_mode,
+        "fallback_ratio": args.fallback_ratio,
+        "git_sha": current_git_sha(),
+        "summary": str(summary_path),
+    }
+    path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+
+def write_env_snapshot(path: pathlib.Path) -> None:
+    try:
+        output = subprocess.check_output([sys.executable, "-m", "pip", "freeze"], stderr=subprocess.DEVNULL)
+        path.write_bytes(output)
+    except Exception as exc:
+        path.write_text(f"# pip freeze failed: {exc}\n", encoding="utf-8")
+
+
+def kappa_bin(kappa: Optional[float]) -> str:
+    if kappa is None or not isinstance(kappa, (int, float)) or not math.isfinite(kappa) or kappa <= 0:
+        return "unknown"
+    edges = [1e2, 1e3, 1e4]
+    for edge in edges:
+        if kappa <= edge:
+            digits = int(math.log10(edge))
+            return f"<=1e{digits}"
+    return ">1e4"
+
+
+if __name__ == "__main__":
+    main()

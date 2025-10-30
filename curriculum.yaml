@@ -1,0 +1,25 @@
+stages:
+  - name: stage1_spd_easy
+    epochs: 3
+    filters:
+      kappa_bins: ["<=1e2"]
+      spd_only: true
+      domains: null
+    horizon: 4
+    weights: pow2_decay
+  - name: stage2_medium
+    epochs: 5
+    filters:
+      kappa_bins: ["<=1e2", "<=1e3"]
+      spd_only: false
+      domains: null
+    horizon: 8
+    weights: pow2_decay
+  - name: stage3_hard
+    epochs: 10
+    filters:
+      kappa_bins: ["<=1e2", "<=1e3", "<=1e4"]
+      spd_only: false
+      domains: null
+    horizon: 12
+    weights: pow2_decay

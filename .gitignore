@@ -1,0 +1,19 @@
+# Build & runtime artefacts
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Generated datasets, manifests, checkpoints
+dataset_root/
+cache/
+checkpoints/
+checkpoints_test/
+models/rgs/
+tmp/
+reports/
+
+# Generated training/eval manifests
+data/*.jsonl
+
+# Misc
+*.pt
