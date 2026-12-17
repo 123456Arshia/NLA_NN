@@ -268,21 +268,19 @@ def evaluate(
             block_csr = block_A.tocsr()
             final_res = residuals[horizon - 1]
             start = 0
-            for count, b_norm in zip(node_counts, b_norms):
+            for count in node_counts:
                 end = start + count
-                res_norm = torch.linalg.norm(final_res[start:end]).item()
-                ratio = res_norm / max(float(b_norm.item()), 1e-12)
-                rgs_vals.append(ratio)
-
                 A_seg = block_csr[start:end, start:end]
                 diag = A_seg.diagonal()
                 safe_diag = np.where(np.abs(diag) > 0, diag, 1.0)
                 b_seg = b_vec[start:end].cpu().numpy()
+                b_seg_norm = max(np.linalg.norm(b_seg), 1e-12)
+                res_norm = torch.linalg.norm(final_res[start:end]).item()
+                rgs_vals.append(res_norm / b_seg_norm)
                 x_jac = b_seg / safe_diag
                 r_jac = A_seg.dot(x_jac) - b_seg
-                jac_ratio = np.linalg.norm(r_jac) / max(np.linalg.norm(b_seg), 1e-12)
-            jacobi_vals.append(jac_ratio)
-            start = end
+                jacobi_vals.append(np.linalg.norm(r_jac) / b_seg_norm)
+                start = end
     mean_loss = float(np.mean(losses)) if losses else math.inf
     median_rgs = float(np.median(rgs_vals)) if rgs_vals else math.inf
     median_jac = float(np.median(jacobi_vals)) if jacobi_vals else math.inf

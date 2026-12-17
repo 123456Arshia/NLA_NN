@@ -1,0 +1,46 @@
+{
+  "command": [
+    "python",
+    "-m",
+    "eval.run_experiments",
+    "--horizon",
+    "4",
+    "--offline",
+    "--output-dir",
+    "reports/cv_benchmark_h4"
+  ],
+  "settings": {
+    "checkpoint": "models/rgs/best.pt",
+    "horizon": 4,
+    "output_dir": "reports/cv_benchmark_h4",
+    "suite": "all",
+    "cache_dir": "cache/suitesparse",
+    "suitesparse": null,
+    "offline": true,
+    "seed": 42,
+    "rhs_count": 3,
+    "repeats": 5,
+    "warmups": 1,
+    "threads": 1,
+    "tol": 1e-08,
+    "maxiter": 1500,
+    "restart": 50
+  },
+  "checkpoint_sha256": "3703f0b4dbfac78bcdb37c177bb75f5799d5ee75676ce9d1c5f7e73f8a55c1dc",
+  "rgs_horizon": 4,
+  "rgs_edge_mode": "dir",
+  "git_sha": null,
+  "python": "3.10.6",
+  "platform": "macOS-26.7-x86_64-i386-64bit",
+  "processor": "i386",
+  "numpy": "1.25.1",
+  "scipy": "1.12.0",
+  "torch": "2.2.2",
+  "device": "cpu",
+  "thread_environment": {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1"
+  }
+}

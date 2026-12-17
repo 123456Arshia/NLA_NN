@@ -61,9 +61,10 @@ def compute_matrix_metrics(
     """
     Compute symmetry, SPD status, spectral bounds, and condition estimate.
     """
-    A_csr = A.tocsr()
+    A_csr = A.tocsr().asfptype()
     sym_diff = symmetry_score(A_csr)
     symmetric = sym_diff <= sym_tol
+    small_matrix = max(A_csr.shape) <= 256
 
     lambda_min: Optional[float] = None
     lambda_max: Optional[float] = None
@@ -71,14 +72,19 @@ def compute_matrix_metrics(
 
     if symmetric:
         try:
-            lambda_min = float(
-                spla.eigsh(A_csr, k=1, which="SA", return_eigenvectors=False)[0]
-            )
-            lambda_max = float(
-                spla.eigsh(A_csr, k=1, which="LA", return_eigenvectors=False)[0]
-            )
+            if small_matrix:
+                eigenvalues = np.linalg.eigvalsh(A_csr.toarray())
+                lambda_min = float(eigenvalues[0])
+                lambda_max = float(eigenvalues[-1])
+            else:
+                lambda_min = float(
+                    spla.eigsh(A_csr, k=1, which="SA", return_eigenvectors=False)[0]
+                )
+                lambda_max = float(
+                    spla.eigsh(A_csr, k=1, which="LA", return_eigenvectors=False)[0]
+                )
             spd = lambda_min > 0.0
-        except Exception:
+        except (spla.ArpackError, np.linalg.LinAlgError, ValueError):
             lambda_min = None
             lambda_max = None
             spd = False
@@ -94,17 +100,20 @@ def compute_matrix_metrics(
             if sigma_max > 0:
                 kappa = sigma_max / sigma_min
         else:
-            if A_csr.shape[0] <= 2 or A_csr.shape[1] <= 2:
-                dense = A_csr.toarray()
-                svs = np.linalg.svd(dense, compute_uv=False)
+            if small_matrix:
+                svs = np.linalg.svd(A_csr.toarray(), compute_uv=False)
+                sigma_min = float(svs[-1])
+                sigma_max = float(svs[0])
             else:
-                svs = spla.svds(A_csr, k=min(2, min(A_csr.shape) - 1), return_singular_vectors=False)
-            svs = np.sort(np.abs(svs))
-            sigma_min = float(svs[0])
-            sigma_max = float(svs[-1])
+                sigma_max = float(
+                    spla.svds(A_csr, k=1, which="LM", return_singular_vectors=False)[0]
+                )
+                sigma_min = float(
+                    spla.svds(A_csr, k=1, which="SM", maxiter=1000, return_singular_vectors=False)[0]
+                )
             if sigma_min > 0:
                 kappa = sigma_max / sigma_min
-    except Exception:
+    except (spla.ArpackError, np.linalg.LinAlgError, ValueError):
         pass
 
     if np.isfinite(kappa):
@@ -152,7 +161,7 @@ def baseline_iters(
     maxiter: Optional[int] = None,
 ) -> Dict[str, IterationStats]:
     """
-    Run CG or GMRES from two starting guesses: zero and Jacobi-scaled.
+    Run CG or GMRES from zero, with and without Jacobi preconditioning.
     """
     A_csr = A.tocsr()
     b_vec = np.asarray(b)
@@ -169,8 +178,12 @@ def baseline_iters(
         stats["cg_zero"] = _run_iterative(spla.cg, A_csr, b_vec, tol, maxiter)
         stats["cg_jacobi"] = _run_iterative(spla.cg, A_csr, b_vec, tol, maxiter, M=jacobi)
     else:
-        stats["gmres_zero"] = _run_iterative(spla.gmres, A_csr, b_vec, tol, maxiter)
-        stats["gmres_jacobi"] = _run_iterative(spla.gmres, A_csr, b_vec, tol, maxiter, M=jacobi)
+        stats["gmres_zero"] = _run_iterative(
+            spla.gmres, A_csr, b_vec, tol, maxiter, callback_type="legacy"
+        )
+        stats["gmres_jacobi"] = _run_iterative(
+            spla.gmres, A_csr, b_vec, tol, maxiter, M=jacobi, callback_type="legacy"
+        )
 
     return stats
 
@@ -183,6 +196,6 @@ def _run_iterative(solver, A, b, tol, maxiter, **kwargs) -> IterationStats:
 
     kwargs = dict(kwargs)
     kwargs["callback"] = callback
-    x, info = solver(A, b, tol=tol, maxiter=maxiter, **kwargs)
+    x, _ = solver(A, b, rtol=tol, atol=0.0, maxiter=maxiter, **kwargs)
     residual = np.linalg.norm(A.dot(x) - b)
     return IterationStats(method=solver.__name__, iterations=counter["k"], residual_norm=float(residual))

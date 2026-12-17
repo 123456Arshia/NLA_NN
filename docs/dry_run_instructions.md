@@ -1,20 +1,20 @@
 # Phase 1 Dry-Run Checklist
 
-Run the miniature pipeline to confirm downloads, synthetic generators, QA checks, and manifest creation.
+Run the miniature pipeline to check synthetic generators, QA, and manifest
+creation using a small dataset.
 
 ## 1. Environment
 
-- Python ≥3.10 with `numpy`, `scipy`, and `requests`.
-- Working directory: repo root.
-- Choose output locations, e.g.:
-  - `DATASET_ROOT=./dataset_root`
-  - `CACHE_DIR=./cache`
+Use the [project environment](../README.md#quick-start) and run from the
+repository root. Choose a fresh dataset directory for each run.
 
 ## 2. Execute the dry run
 
 ```bash
-python dry_run.py --dataset-root "$DATASET_ROOT" --cache-dir "$CACHE_DIR"
+python dry_run.py --dataset-root tmp/dryrun --cache-dir cache --skip-curated
 ```
+
+Pass `--no-skip-curated` to try the optional SuiteSparse downloads.
 
 What happens:
 
@@ -24,7 +24,7 @@ What happens:
    - Random RLC+VS circuit (MNA).
    - Banded SPD Toeplitz matrices (512, 2048).
    - Random linear systems (dense SPD, sparse SPD, nonsymmetric, KKT variants).
-2. **Curated SuiteSparse pulls**
+2. **Optional curated SuiteSparse pulls**
    - `HB/bcsstk03`, `HB/bcsstk11`, `Bai/cdde2`, `Rajat/rajat04`.
    - Stored with multiple RHS vectors, metadata, solver stats.
 3. **Manifest + QA**
@@ -34,12 +34,10 @@ What happens:
 ## 3. Expected artefacts
 
 ```
-dataset_root/
+tmp/dryrun/
   domain=poisson/n=1024/id=000001/...
   domain=poisson/n=16384/id=000003/...
-  domain=poisson/n=112/id=000104/...
   domain=convecdiff/n=4096/id=000001/...
-  domain=circuits/n=340?/id=000102/...
   domain=structured_spd/n=512/id=000001/...
   domain=random_linear/n=256/id=000001/...
   manifest.json

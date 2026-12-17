@@ -10,17 +10,15 @@ import pathlib
 import random
 import subprocess
 import sys
-import time
 from collections import defaultdict
-from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import torch
 from scipy import sparse
 from scipy.io import mmread
-from scipy.sparse import linalg as spla
 
+from bench_solvers import KrylovResult, jacobi_inverse, jacobi_operator, solve_krylov
 from data.graph_loader import GraphBatch, csr_to_graph
 from models import RecurrentGraphSolver
 
@@ -31,15 +29,22 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     records = read_manifest(args.manifest)
 
+    state = torch.load(args.checkpoint, map_location=device, weights_only=True)
+    sd = state["model"] if isinstance(state, dict) and "model" in state else state
+    if args.horizon is None:
+        args.horizon = int(sd["alpha"].numel())
+    # Infer hidden_dim and node_dim from checkpoint for backward compatibility
+    hidden_dim_inf = int(sd.get("head.0.weight").shape[1]) if "head.0.weight" in sd else args.hidden_dim
+    msg_in = int(sd.get("msg_mlp.0.weight").shape[1]) if "msg_mlp.0.weight" in sd else (hidden_dim_inf + 2 + 3 + 3)
+    node_dim_inf = msg_in - (hidden_dim_inf + 2 + 3)
     model = RecurrentGraphSolver(
-        node_dim=5,
+        node_dim=node_dim_inf,
         edge_dim=3,
-        hidden_dim=args.hidden_dim,
+        hidden_dim=hidden_dim_inf,
         horizon=args.horizon,
         use_gru=not args.no_gru,
     ).to(device).double()
-    state = torch.load(args.checkpoint, map_location=device)
-    model.load_state_dict(state["model"] if isinstance(state, dict) and "model" in state else state)
+    model.load_state_dict(sd)
     model.eval()
 
     rows: List[Dict] = []
@@ -55,12 +60,14 @@ def main() -> None:
         graph = csr_to_graph(A, b)
         graph = move_graph_to_device(graph, device)
         graph = apply_edge_mode(graph, args.edge_mode)
+        graph = adapt_node_features(graph, target_dim=node_dim_inf)
         b_t = graph.b
 
         # Generate K proposals and keep the best by residual
-        x_candidates: List[torch.Tensor] = []
+        x_candidates: List[np.ndarray] = []
         rnorms: List[float] = []
         K = max(1, int(args.proposals))
+        rhs_scale = graph.scaling["b_norm"].item()
         for _ in range(K):
             if args.enable_dropout:
                 model.train()
@@ -72,9 +79,10 @@ def main() -> None:
                 if args.alpha_jitter > 0:
                     jitter = (1.0 + (2.0 * np.random.rand(model.horizon) - 1.0) * float(args.alpha_jitter))
                     alpha_scale = torch.from_numpy(jitter).to(b_t).double()
-                x_tmp, residuals = model(graph, A, b_t, return_residuals=True, alpha_scale=alpha_scale)
-            rn = normalized_residual(A, x_tmp.detach().cpu().numpy(), b)
-            x_candidates.append(x_tmp)
+                x_tmp = model(graph, A, b_t, alpha_scale=alpha_scale)
+            x_proposal = x_tmp.cpu().numpy() * rhs_scale
+            rn = normalized_residual(A, x_proposal, b)
+            x_candidates.append(x_proposal)
             rnorms.append(rn)
         best_idx = int(np.argmin(rnorms))
         x_hat = x_candidates[best_idx]
@@ -82,13 +90,11 @@ def main() -> None:
 
         # Optional one-step line-search refinement
         if args.refine_line_search:
-            x_np = x_hat.detach().cpu().numpy()
             if meta.get("spd", False):
-                x_np = sd_refine_spd_numpy(x_np, A, b)
+                x_hat = sd_refine_spd_numpy(x_hat, A, b)
             else:
-                x_np = line_search_once_numpy(x_np, A, b)
-            rgs_residual = normalized_residual(A, x_np, b)
-            x_hat = torch.from_numpy(x_np).to(b_t).double()
+                x_hat = line_search_once_numpy(x_hat, A, b)
+            rgs_residual = normalized_residual(A, x_hat, b)
 
         jacobi_init = jacobi_initial_guess(A, b)
         jacobi_residual = normalized_residual(A, jacobi_init, b)
@@ -98,13 +104,13 @@ def main() -> None:
 
         threshold = args.fallback_ratio * jacobi_residual
         use_rgs = rgs_residual <= threshold
-        init_vec = x_hat.cpu().numpy() if use_rgs else jacobi_init
+        init_vec = x_hat if use_rgs else jacobi_init
         init_label = "rgs" if use_rgs else "jacobi"
 
         method = "cg" if meta.get("spd", False) else "gmres"
 
         base_zero = run_solver(A, b, method=method, init=None, precondition=False)
-        base_jacobi = run_solver(A, b, method=method, init=None, precondition=True)
+        base_jacobi = run_solver(A, b, method=method, init=jacobi_init, precondition=True)
         eval_rgs = run_solver(A, b, method=method, init=init_vec, precondition=True)
 
         rows.append(
@@ -153,7 +159,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--checkpoint", type=pathlib.Path, required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True, help="CSV file for per-sample metrics")
     parser.add_argument("--hidden-dim", type=int, default=128)
-    parser.add_argument("--horizon", type=int, default=8)
+    parser.add_argument("--horizon", type=int, help="Unroll steps (defaults to the checkpoint horizon)")
     parser.add_argument("--no-gru", action="store_true", help="Disable GRU updates (match training ablations)")
     parser.add_argument("--edge-mode", choices=["dir", "sym"], default="dir", help="Edge feature mode used at train time")
     parser.add_argument(
@@ -209,6 +215,20 @@ def apply_edge_mode(graph: GraphBatch, mode: str) -> GraphBatch:
     return graph
 
 
+def adapt_node_features(graph: GraphBatch, target_dim: int) -> GraphBatch:
+    cur = graph.node_feat
+    c = cur.size(1)
+    if c == target_dim:
+        return graph
+    if c > target_dim:
+        graph.node_feat = cur[:, :target_dim]
+        return graph
+    # pad with zeros if fewer features (unlikely)
+    pad = torch.zeros(cur.size(0), target_dim - c, dtype=cur.dtype, device=cur.device)
+    graph.node_feat = torch.cat([cur, pad], dim=1)
+    return graph
+
+
 def line_search_once_numpy(x: np.ndarray, A: sparse.csr_matrix, b: np.ndarray, eps: float = 1e-12) -> np.ndarray:
     r = b - A.dot(x)
     d = r  # minimal-residual direction
@@ -259,13 +279,6 @@ def normalized_residual(A: sparse.csr_matrix, x: np.ndarray, b: np.ndarray) -> f
     return float(np.linalg.norm(r) / denom if denom > 0 else np.linalg.norm(r))
 
 
-@dataclass
-class SolverResult:
-    iterations: int
-    residual: float
-    wall_ms: float
-
-
 def run_solver(
     A: sparse.csr_matrix,
     b: np.ndarray,
@@ -273,42 +286,10 @@ def run_solver(
     method: str,
     init: Optional[np.ndarray] = None,
     precondition: bool = False,
-) -> SolverResult:
-    M = None
-    if precondition:
-        diag = A.diagonal()
-        safe_diag = np.where(np.abs(diag) > 0, diag, 1.0)
-        M = sparse.diags(1.0 / safe_diag)
-
-    maxiter = A.shape[0] * 10
-    x0 = init if init is not None else np.zeros_like(b)
-
-    counter = {"k": 0}
-
-    def callback(_):
-        counter["k"] += 1
-
-    start = time.perf_counter()
-    if method == "cg":
-        x, info = spla.cg(A, b, x0=x0, M=M, tol=1e-8, maxiter=maxiter, callback=callback)
-    else:
-        restart = min(50, max(10, A.shape[0] // 4))
-        x, info = spla.gmres(
-            A,
-            b,
-            x0=x0,
-            M=M,
-            tol=1e-8,
-            maxiter=maxiter,
-            restart=restart,
-            callback=callback,
-            callback_type="legacy",
-        )
-    wall_ms = (time.perf_counter() - start) * 1000.0
-
-    iterations = counter["k"] if counter["k"] > 0 else (info if info > 0 else maxiter)
-    residual = normalized_residual(A, x, b)
-    return SolverResult(iterations=iterations, residual=residual, wall_ms=wall_ms)
+) -> KrylovResult:
+    M = jacobi_operator(A, jacobi_inverse(A)) if precondition else None
+    restart = min(50, max(10, A.shape[0] // 4))
+    return solve_krylov(A, b, method=method, init=init, M=M, restart=restart)
 
 
 def write_csv(rows: List[Dict], path: pathlib.Path) -> None:

@@ -1,5 +1,7 @@
-numpy
-scipy
-torch
+# Intel macOS uses PyTorch 2.2 wheels built against NumPy 1.x.
+numpy>=1.25,<2; platform_system == "Darwin" and platform_machine == "x86_64"
+numpy>=1.25; platform_system != "Darwin" or platform_machine != "x86_64"
+scipy>=1.12
+torch>=2.2
 requests
 pyyaml

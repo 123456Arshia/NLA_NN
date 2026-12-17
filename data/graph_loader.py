@@ -22,13 +22,16 @@ class GraphBatch:
 
 
 def csr_to_graph(A: sparse.csr_matrix, b: np.ndarray) -> GraphBatch:
-    A = A.tocsr().astype(np.float64)
+    A = sparse.csr_matrix(A, dtype=np.float64, copy=True)
+    A.sum_duplicates()
+    A.eliminate_zeros()
     diag = A.diagonal()
     safe_diag = np.where(np.abs(diag) > 0, diag, 1.0)
-    D_inv_sqrt = 1.0 / np.sqrt(safe_diag)
+    # Use diagonal magnitudes for real-valued edge scaling on indefinite systems.
+    D_inv_sqrt = 1.0 / np.sqrt(np.abs(safe_diag))
     D_inv = 1.0 / safe_diag
 
-    A_scaled = A.copy()
+    A_scaled = A
     rows, cols = A_scaled.nonzero()
     A_scaled.data *= D_inv_sqrt[rows] * D_inv_sqrt[cols]
 
@@ -44,9 +47,8 @@ def csr_to_graph(A: sparse.csr_matrix, b: np.ndarray) -> GraphBatch:
     inv_diag = D_inv  # informative across domains even after scaling
     node_feat = np.stack([np.abs(b_scaled), row_l1, row_l2, degree, inv_diag], axis=1)
 
-    edge_row, edge_col = A_scaled.nonzero()
     data = A_scaled.data
-    edge_index = np.stack([edge_row, edge_col], axis=0)
+    edge_index = np.stack([rows, cols], axis=0)
     edge_attr = np.stack(
         [
             data,

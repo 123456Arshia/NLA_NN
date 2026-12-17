@@ -13,7 +13,10 @@ import gzip
 import hashlib
 import pathlib
 import re
-from typing import Dict, List, Mapping, Optional, Tuple
+import tarfile
+from shutil import copyfileobj
+from tempfile import TemporaryDirectory
+from typing import BinaryIO, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse
 
 import numpy as np
@@ -293,26 +296,28 @@ def _maybe_extract(path: pathlib.Path, cache_dir: pathlib.Path) -> pathlib.Path:
     """
     If ``path`` is an archive, extract the contained MatrixMarket file.
     """
-    suffixes = path.suffixes
-    if suffixes[-2:] == [".tar", ".gz"]:
-        import tarfile
-
-        with tarfile.open(path, "r:gz") as tar:
-            members = [m for m in tar.getmembers() if m.name.endswith(".mtx")]
-            if not members:
-                raise FileNotFoundError(f"No .mtx file found in archive {path}")
-            member = members[0]
-            tar.extract(member, path=cache_dir)
-            extracted = cache_dir / member.name
-            return extracted
-    if suffixes[-1] == ".gz":
-        import gzip
-
+    if path.name.endswith(".tar.gz"):
+        target = cache_dir / f"{path.name.removesuffix('.tar.gz')}.mtx"
+        with tarfile.open(path, "r|gz") as archive:
+            for member in archive:
+                if member.isfile() and member.name.endswith(".mtx"):
+                    with archive.extractfile(member) as src:
+                        return _write_extracted_matrix(src, target)
+        raise FileNotFoundError(f"No regular .mtx file found in archive {path}")
+    if path.suffix == ".gz":
         target = cache_dir / path.with_suffix("").name
-        with gzip.open(path, "rb") as src, target.open("wb") as dst:
-            dst.write(src.read())
-        return target
+        with gzip.open(path, "rb") as src:
+            return _write_extracted_matrix(src, target)
     return path
+
+
+def _write_extracted_matrix(src: BinaryIO, target: pathlib.Path) -> pathlib.Path:
+    with TemporaryDirectory(dir=target.parent) as tmp_dir:
+        temporary = pathlib.Path(tmp_dir) / target.name
+        with temporary.open("wb") as dst:
+            copyfileobj(src, dst)
+        temporary.replace(target)
+    return target
 
 
 def _target_name(url: str) -> str:

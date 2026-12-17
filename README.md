@@ -1,157 +1,67 @@
-# NLA_NN Phase 1 – Linear System Dataset & Recurrent Graph Solver
+# NLANN · Neural Warm Starts for Sparse Linear Systems
 
-This repository bundles everything needed to generate research-grade linear
-system datasets, compute solver baselines, and train/evaluate a
-Recurrent Graph Solver (RGS) neural network that accelerates iterative
-methods such as CG and GMRES.
+NLANN tests whether a recurrent graph neural network can improve the starting
+point for conjugate gradient (CG) and restarted GMRES. The network proposes an
+initial solution from the sparse matrix and right-hand side. A residual check
+selects either the proposal or a Jacobi warm start.
 
-## Quick Start
+## Benchmark results
+
+The CPU benchmark covers **33 systems across 11 matrices**, including four
+SuiteSparse problems and a condition-number sweep from **10 to 10,000**.
+The four-step neural method and matched Jacobi warm start each converged on
+**30 of 33 systems**. The neural method used one fewer Krylov iteration on one
+system and had a **4.71× median paired runtime** relative to Jacobi, including
+graph construction and neural inference.
+
+[Experimental design and results](docs/cv_benchmark.md) ·
+[Per-trial data](reports/cv_benchmark_h4/timings.csv) ·
+[Aggregate results](reports/cv_benchmark_h4/summary.json)
+
+## Quick start
+
+Use Python 3.10 or later. Run the following from the repository root.
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+
+python -m eval.run_experiments --suite synthetic --offline --horizon 4 \
+  --rhs-count 1 --repeats 1 --warmups 0 --output-dir reports/smoke_test
 ```
 
-### 1. Generate / refresh the dataset
+The smoke run uses the bundled checkpoint and exercises both CG and GMRES on
+three generated matrices. GitHub Actions runs this check on Linux.
 
-All scripts operate on `dataset_root/` by default.
+## Reproduce the full benchmark
 
 ```bash
-# optional: top up Stage-1 SPD coverage (guaranteed κ ≤ 1e2)
-PYTHONPATH=. python scripts/generate_spd_stage1.py --dataset-root dataset_root
-
-# rebuild manifest + κ-stratified splits
-PYTHONPATH=. python -m datasets.make_manifest --dataset-root dataset_root \
-  --output dataset_root/manifest.jsonl
-PYTHONPATH=. python datasets/split_manifest.py --manifest dataset_root/manifest.jsonl \
-  --output-dir dataset_root/splits
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+  python -m eval.run_experiments --horizon 4 --output-dir reports/experiments
 ```
 
-*Dry run*: exercise the whole pipeline on a tiny synthetic set (curated
-downloads optional).
+The full run downloads the selected SuiteSparse matrices on first use and
+caches them under `cache/suitesparse/`. It generates three right-hand sides per
+matrix and records five timed trials per method and right-hand side. The
+four-step horizon matches the curriculum stage that produced the checkpoint.
 
-```bash
-PYTHONPATH=. python dry_run.py --dataset-root tmp/dryrun --cache-dir tmp/cache \
-  --skip-curated     # drop --skip-curated to try SuiteSparse mirrors
-```
+Use `--suite conditioning` for the offline condition-number sweep, `--offline`
+to reuse cached matrices, or `--suitesparse GROUP/MATRIX` to select a
+specific SuiteSparse problem. Each run writes `timings.csv`, `summary.json`,
+and `meta.json` with solver settings, package versions, and the checkpoint
+checksum. The report also includes the archived 12-step run.
 
-### 2. Baseline solvers (CG / GMRES)
+## Code and data
 
-```bash
-PYTHONPATH=. python bench_solvers.py \
-  --manifest dataset_root/splits/val.jsonl \
-  --dataset-root dataset_root \
-  --output-dir reports/baselines_val
-```
+- [Sparse matrix suites](eval/experiment_cases.py) generate the synthetic problems and load SuiteSparse matrices.
+- [Benchmark runner](eval/run_experiments.py) records convergence, iterations, forward error, and total runtime.
+- [Graph model](models/rgs.py) implements the recurrent warm start.
+- [Dataset and training workflow](docs/training.md) covers synthetic generation, splitting, training, and local evaluations.
+- [Bundled checkpoint](models/rgs/best.pt) is the same artifact used for both archived runs.
 
-Outputs per-sample CSV + summary statistics.
-
-### 3. Train the Recurrent Graph Solver (RGS)
-
-Curriculum stages are defined in `curriculum.yaml`. Disable early-stop to
-run the full curriculum in one pass.
-
-```bash
-PYTHONPATH=. python train/train_rgs.py \
-  --dataset-root dataset_root \
-  --schedule curriculum.yaml \
-  --batch-size 2 --hidden 128 --max-horizon 12 \
-  --lr 1.5e-3 --weight-decay 1e-4 --grad-clip 1.0 \
-  --monotone-weight 0.05 --cosine --cosine-min-lr 5e-5 \
-  --early-stop 0 \
-  --output-dir checkpoints/rgs_full \
-  --save models/rgs/best.pt \
-  --log-dir reports/train/full_curriculum
-```
-
-Progress logs include stage-level completion and ETA. Metadata (git SHA,
-manifest hashes, command line, pip freeze) lands in
-`reports/train/full_curriculum/meta.json` & `env.txt`.
-
-### 4. Evaluate vs CG / GMRES baselines
-
-```bash
-PYTHONPATH=. python eval/eval_rgs.py \
-  --manifest dataset_root/splits/test.jsonl \
-  --dataset-root dataset_root \
-  --checkpoint models/rgs/best.pt \
-  --output reports/eval/metrics.csv \
-  --hidden-dim 128 --horizon 12 \
-  --fallback-ratio 0.85 \
-  --refine-line-search \
-  --proposals 2 --alpha-jitter 0.10   # best-of-2 proposals (optional)
-```
-
-Produces per-sample metrics, a domain/κ-bin summary, and run provenance.
-
-### 5. Ablation grid (GRU, edge mode, horizon)
-
-```bash
-PYTHONPATH=. python eval/ablate.py \
-  --dataset-root dataset_root \
-  --test-manifest dataset_root/splits/test.jsonl \
-  --grid "gru=[0,1];edges=[dir,sym];T=[4,8,12]" \
-  --epochs 3 --skip-existing \
-  --report reports/ablations.csv
-```
-
-Each configuration gets its own run folder (`reports/ablations_runs/<config>/`) with
-checkpoints, evaluation metrics, meta, and environment snapshots.
-
-### 5.1 Optional: proposal diversity without retraining
-
-You can diversify proposals at inference without dropout by perturbing the per-step
-step sizes with `--alpha-jitter`. Example: `--proposals 3 --alpha-jitter 0.1`.
-
-### 6. Stress tests (optional)
-
-Plan: hold out larger grid sizes (e.g., 128²) or high-κ subsets, retrain/test,
-and log findings under `reports/stress_*`.
-
-## Repository Structure
-
-```
-datasets/        # downloaders, synthetic generators, manifest helpers
-data/            # graph loader + tensor conversion utilities
-train/           # RGS training loop + curriculum logic
-models/          # neural components (layers + RGS model)
-eval/            # evaluation + ablation scripts
-bench_solvers.py # CG / GMRES baselines for any manifest
-scripts/         # auxiliary generation scripts (Stage-1 SPD booster)
-docs/            # curated source notes, dry-run instructions
-reports/         # (ignored) training/eval outputs
-dataset_root/    # (ignored) generated dataset hierarchy
-```
-
-## Key Design Notes
-
-- **Dataset layout** matches MatrixMarket + NumPy + JSON metadata per sample.
-- **Metadata** includes spectrum stats (`kappa_est`, `sym_diff`), RNG seeds,
-  provenance, checksums, and baseline solver iterations.
-- **Curriculum** introduces progressively harder matrices:
-  1. SPD κ ≤ 1e2 (Stage 1)
-  2. +κ ≤ 1e3 & nonsymmetric (Stage 2)
-  3. +κ ≤ 1e4 & KKT/random systems, horizons up to 12 (Stage 3)
-- **Training loop** enforces Jacobi scaling, residual penalties to avoid
-  regressions, cosine LR, grad clipping, and stage-aware early stopping.
-- **Evaluation fallback** only accepts the neural initialiser if its residual
-  beats Jacobi by the `fallback_ratio` threshold (default 0.85). A one-step line
-  search refinement is applied before this check.
-- **Reproducibility**: every training/eval run logs command line, git SHA,
-  manifest hashes, and `pip freeze` snapshot.
-
-## Reproducibility Checklist
-
-1. Install exact dependencies (`requirements.txt`).
-2. Download/generate dataset via scripts above.
-3. Run baselines to establish iteration counts.
-4. Train RGS using the curriculum schedule.
-5. Evaluate on test manifest with fallback guard.
-6. Run ablations/stress tests for sensitivity analysis.
-
-For full Phase-1 work, populate the dataset to the target counts (see
-`docs/phase1_curated_sources.md` for curated matrix references) and archive
-reports alongside `meta.json`/`env.txt` for each run.
-
-Happy solving!
+SuiteSparse matrices are downloaded from the original collection. The
+[benchmark report](docs/cv_benchmark.md) links to each matrix and the archived
+run records checksums for the downloaded Matrix Market files.
+[Matrix sources](docs/phase1_curated_sources.md) · [SuiteSparse Matrix Collection](https://sparse.tamu.edu/about) ·
+[Davis and Hu (2011)](https://doi.org/10.1145/2049662.2049663)

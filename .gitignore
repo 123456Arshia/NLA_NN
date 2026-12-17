@@ -1,19 +1,34 @@
-# Build & runtime artefacts
+# Python and local environment
 __pycache__/
 *.py[cod]
+.venv/
+venv/
+.env
+.env.*
+.pytest_cache/
 .DS_Store
 
-# Generated datasets, manifests, checkpoints
-dataset_root/
-cache/
-checkpoints/
-checkpoints_test/
-models/rgs/
-tmp/
-reports/
+# Generated datasets, caches and training outputs
+/dataset_root/
+/cache/
+/checkpoints/
+/checkpoints_test/
+/tmp/
+/data/*.jsonl
 
-# Generated training/eval manifests
-data/*.jsonl
-
-# Misc
+# Keep the checkpoint used by the archived benchmark.
 *.pt
+!/models/rgs/best.pt
+
+# Keep the published benchmark snapshots and ignore subsequent runs.
+/reports/*
+!/reports/cv_benchmark/
+!/reports/cv_benchmark_h4/
+/reports/cv_benchmark/*
+/reports/cv_benchmark_h4/*
+!/reports/cv_benchmark/timings.csv
+!/reports/cv_benchmark/summary.json
+!/reports/cv_benchmark/meta.json
+!/reports/cv_benchmark_h4/timings.csv
+!/reports/cv_benchmark_h4/summary.json
+!/reports/cv_benchmark_h4/meta.json
