@@ -24,7 +24,8 @@ def header(path, profile):
                          [("Python", "python"), ("NumPy", "numpy"), ("SciPy", "scipy"), ("PyTorch", "torch")])
     tag = "CPU" if env["model_device"] == "cpu" else f"GPU-assisted ({gpu or 'CUDA'})"
     proof = result["sha256"]["trials.csv"][:16]
-    note = (rf"{result['rows']:,} trial rows on {host}, {tag} inference. "
+    unit = "diagnostic solves" if result["mode"] == "probe" else "timed trials"
+    note = (rf"{result['rows']:,} {unit} on {host}, {tag} inference. "
             rf"{versions}. Trial SHA-256 prefix \texttt{{{proof}}}.")
     with (path / "trials.csv").open(newline="", encoding="utf8") as fh:
         trials = list(csv.DictReader(fh))
@@ -67,17 +68,19 @@ def timing(path, profile, abstract=None):
                      len(ratios), sum(t < 0 for t in deltas), sum(t < 1 for t in ratios),
                      f"{median(ratios):.2f}" if ratios else "---"])
     if abstract is not None and all(row[-1] != "---" for row in rows):
-        abstract.append(rf"A Colab replication gave median ratios of \({rows[0][-1]}\) "
-                        rf"and \({rows[1][-1]}\) on the same inputs.")
+        abstract.append(rf"A Colab replication gave ratios of \({rows[0][-1]}\times\) "
+                        rf"and \({rows[1][-1]}\times\) on the same inputs.")
+    decisions = ("Guard decisions agreed across all repeats." if not mixed else
+                 f"Guard decisions differed across repeats for {mixed} system--horizon pairs.")
     legend = ("RGS (N) versus the Jacobi warm start (J). Accepted counts any accepted repeat. "
               "A system must converge in all five repeats to count as solved. Fewer iterations and faster "
-              "times count only joint successes. The final column gives the median paired time ratio. "
-              f"Guard decisions differed across repeats for {mixed} system--horizon pairs.")
+              "times count only joint successes. The final column gives the median paired time ratio. " + decisions)
     text = note + "\n" + table("lrrrrrrrr", r"Solution & Steps & Accepted & N & J & Joint & Fewer & Faster & Ratio",
                                rows, legend)
     if profile == "replicate" and [r[2:8] for r in rows] == [
             ["1/33", "30/33", "30/33", 30, 1, 0], ["5/33", "30/33", "30/33", 30, 2, 0]]:
-        text += ("Acceptance, convergence and iteration win counts match the original archive. "
+        text += ("The counts of accepted guesses, successful solves and systems with fewer iterations "
+                 "match the original archive. "
                  "No jointly solved system was faster with the neural start at either horizon. "
                  "Repeating these inputs on another host tests reproducibility on this sample.")
     return text
@@ -127,15 +130,19 @@ def probe(path, profile, abstract):
     primary = groups[50]
     delta = f"{median(primary):+g}" if primary else "undefined"
     n = len(records)
-    findings = (rf"The raw and matched starts solved {count_n}/{n} and {count_c}/{n} systems. "
-                rf"Among {len(primary)} joint successes, the median raw-minus-matched change was "
-                rf"{delta} iterations. The neural start required more steps on {sum(x>0 for x in primary)} "
-                rf"pairs, fewer on {sum(x<0 for x in primary)} and the same number on {primary.count(0)}.")
+    if len(primary) == n and min(primary) > 0:
+        findings = (rf"Both starts converged on all {n} systems. The neural prediction required more "
+                    rf"iterations in every pair. The median difference was \({delta}\) iterations.")
+    else:
+        findings = (rf"The raw and matched starts solved {count_n}/{n} and {count_c}/{n} systems. "
+                    rf"Among {len(primary)} joint successes, the median raw-minus-matched change was "
+                    rf"{delta} iterations. The neural start required more steps on {sum(x>0 for x in primary)} "
+                    rf"pairs, fewer on {sum(x<0 for x in primary)} and the same number on {primary.count(0)}.")
     if profile == "explain":
         if primary:
             abstract.append(
-                rf"On {len(primary)} original \mat{{Bai/cdde2}} inputs, the median change from "
-                rf"a norm-matched Jacobi control was \({delta}\) iterations at twelve steps.")
+                rf"On {len(primary)} original \mat{{Bai/cdde2}} systems, the median iteration difference "
+                rf"between the twelve-step prediction and a norm-matched Jacobi control was \({delta}\).")
         test = maps[0, 50]
         net, jac = test["rgs_raw"], test["jacobi_warm"]
         if (it(jac) is not None and it(net) is not None and
@@ -150,9 +157,12 @@ def probe(path, profile, abstract):
                          r"effect size on new right-hand sides.")
     if profile == "directions":
         if primary:
-            abstract.append(
-                rf"On {len(primary)} jointly solved fresh Gaussian inputs for \mat{{Bai/cdde2}}, "
-                rf"the median difference from the matched control was \({delta}\) iterations at restart 50.")
+            contrast = (rf"On {len(primary)} fresh Gaussian solutions for \mat{{Bai/cdde2}}, "
+                        rf"the twelve-step prediction differed from the norm-matched control by a "
+                        rf"median of \({delta}\) iterations at restart 50")
+            if len(primary) == len(groups[100]) == 12:
+                contrast += rf" and \({median(groups[100]):+g}\) at restart 100"
+            abstract.append(contrast + ".")
         contrasts = []
         for restart in (20, 50, 100):
             v = groups[restart]
@@ -250,8 +260,8 @@ def followup(tmp, args):
         lines += [r"\subsection{Replication of the two horizons}", timing(args.replicate, "replicate", abstract)]
     if args.explain:
         lines += [r"\subsection{What the guard left unobserved}",
-                  r"The diagnostic compares two operators, three right-hand sides, three horizons "
-                  r"and three restart lengths. The fourth start is \(\alpha x_J\), with "
+                  r"The untimed diagnostic uses two operators, three right-hand sides each and three restart lengths. "
+                  r"It adds an eight-step inference setting with the same weights. The fourth start is \(\alpha x_J\), with "
                   r"\(\alpha=(Ax_J)^\top b/\norm{Ax_J}^2\) minimizing the residual on this line. "
                   r"We focus on the matrix where two accepted proposals added iterations.",
                   probe(args.explain, "explain", abstract)]

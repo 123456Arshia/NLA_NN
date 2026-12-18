@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Explore paired CPU results for a recurrent graph network, Jacobi warm starts and a matched residual diagnostic.">
+<title>Neural warm starts · CPU benchmark</title>
+<style>
+:root{--ink:#172e43;--muted:#4a6176;--line:#d6e0e6;--green:#006f69;--purple:#5c4eb1}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1100px;padding:40px 40px 70px;color:var(--ink);background:white;font:16px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;gap:9px;justify-content:space-between;border-top:4px solid var(--green);padding-top:14px}
+header,.eyebrow,footer{font-size:12px;font-weight:650;letter-spacing:.105em;text-transform:uppercase;color:var(--green)}
+h1,h2{font-family:Georgia,serif;font-weight:normal;line-height:1.11;margin:16px 0;letter-spacing:-.032em}
+h1{font-size:clamp(36px,5vw,59px);max-width:850px;margin-top:32px}
+h2{font-size:clamp(28px,4vw,38px);margin-top:8px}
+p{max-width:82ch;margin:12px 0 18px}p.lede{font-size:19px;max-width:79ch}
+svg{width:100%;height:auto;display:block}
+section{margin-top:38px;padding-top:26px;border-top:1px solid var(--line)}
+small,.note{color:var(--muted);font-size:14px}
+.controls{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:22px 0 14px}
+label{display:flex;flex-direction:column;font-size:13px;font-weight:600;gap:5px;color:var(--muted)}
+select{appearance:auto;padding:8px 12px;border:1px solid #a8bac8;border-radius:6px;color:var(--ink);background:white;font:15px system-ui}
+.scroll{overflow:auto;max-height:460px;scrollbar-width:thin}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;text-align:right;white-space:nowrap}
+caption{text-align:left;color:var(--muted);margin-bottom:12px;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:#edf3f6;font-size:13px}
+td:first-child,th:first-child{text-align:left}
+tbody tr:hover{background:#f5f9fb}
+tr.accepted{background:#ebf8f5}
+tr.failed{color:#824719;background:#fffbf1}
+#stat,#summary{color:var(--ink);font-weight:600;line-height:1.4}
+#bars{display:grid;grid-template-columns:repeat(12,1fr);gap:2%;align-items:end;border-bottom:1px solid var(--line);padding:12px 0 8px}
+.bar{text-align:center;font-size:13px;color:var(--purple);font-weight:bold}.bar i{display:block;margin:5px auto;width:62%;max-width:36px;background:var(--purple);border-radius:4px 4px 0 0}
+.bar span{display:block;border-top:1px solid var(--line);color:var(--muted);font-weight:400}
+footer{margin-top:36px;border-top:2px solid var(--green);padding-top:16px;letter-spacing:.05em}
+@media(max-width:660px){body{padding:22px 15px}.lede{font-size:16px!important}.graphic svg{min-width:700px}.graphic{overflow:auto}.bar{font-size:11px}.controls label{flex:1 0 135px}.controls select{max-width:calc(100vw - 38px)}}
+@media print{body{padding:0}.scroll{max-height:none;overflow:visible}table{font-size:10px}th,td{padding:4px}section{break-before:page}tr{break-inside:avoid}.bar i{print-color-adjust:exact}}
+</style>
+<header><span>Numerical linear algebra &nbsp; / &nbsp; NLA_NN</span><span>CPU benchmark &nbsp; · &nbsp; December 2026</span></header>
+<main>
+<h1>Can a better initial guess save time?</h1>
+<p class="lede">Increasing inference from four steps to twelve raised acceptance from <strong>1 to 5 of 33 systems</strong>. Neither setting beat a Jacobi warm start on any of the 30 systems both methods solved. A second CPU run reproduced that pattern.</p>
+<div class="graphic"><!--CHART--></div>
+<p class="note">Each run timed four methods on the same 33 systems. The two step counts use one frozen checkpoint. Three systems on Rajat/rajat04 exhausted the iteration budget for both methods and have no time ratio.</p>
+<noscript>The chart is available offline. Turn on JavaScript to inspect individual systems and restart settings.</noscript>
+<section>
+<div class="eyebrow">01 &nbsp; / &nbsp; End-to-end cost</div>
+<h2>Inspect the paired solves</h2>
+<p>Both starts use the same Jacobi preconditioner. The guard accepts a neural proposal when its initial residual norm is at most 85% of the Jacobi start’s. A rejected proposal still incurs graph construction and inference costs.</p>
+<div class="controls">
+<label>CPU run<select id="source"><option>Archive</option><option>Colab</option></select></label>
+<label>Inference steps<select id="steps"><option>4</option><option selected>12</option></select></label>
+<label>Operator<select id="operator"><option value="">All 11 matrices</option></select></label>
+<label>Show<select id="subset"><option value="all">All systems</option><option value="accepted">Accepted proposals</option><option value="failed">Failed pairs</option><option value="more">More iterations</option></select></label>
+</div>
+<p id="summary" aria-live="polite"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Paired measurements">
+<table><thead><tr><th>Operator</th><th>RHS</th><th>Solver</th><th>Proposal / J</th><th>Guard</th><th>Iterations J → N</th><th>J (ms)</th><th>N (ms)</th><th>N / J</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+<p class="note">J denotes the Jacobi warm start. N denotes the guarded policy, including any fallback. Proposal / J compares initial residual norms. N / J compares the median total times over five repeats. Failed pairs retain their times for inspection. Their ratios are undefined. RHS indices start at zero.</p>
+</section>
+<section>
+<div class="eyebrow">02 &nbsp; / &nbsp; Residual direction</div>
+<h2>Same initial norm, different GMRES work</h2>
+<p>These twelve fresh Gaussian solutions on Bai/cdde2 use the raw twelve-step prediction. A diagnostic control uses the exact solution to keep the Jacobi residual direction and match the neural norm. It cannot serve as a deployable solver.</p>
+<label style="max-width:220px">GMRES restart<select id="restart"><option>20</option><option selected>50</option><option>100</option></select></label>
+<p id="stat" aria-live="polite"></p>
+<div id="bars" aria-label="Extra iterations by right-hand side"></div>
+<p class="note">Each bar shows neural iterations minus matched-control iterations for one right-hand side, indexed 0–11. All three restart settings use the same vertical scale. This contrast is one slice of the 5,184-solve direction experiment.</p>
+</section>
+</main>
+<footer>Research draft &nbsp; · &nbsp; Original model project, October 2025</footer>
+<p class="note">Source files in NLA_NN include the two archived timing CSVs, the Colab replication trials and the direction-pair extract. Timings include setup, proposal, verification and solve. Conclusions apply to this checkpoint and these CPU runs. No results from the paused sequence study enter this view.</p>
+<script>
+"use strict";
+const data=/*DATA*/null;
+const el=id=>document.getElementById(id);
+const median=xs=>{const a=[...xs].sort((a,b)=>a-b);return (a[(a.length-1)>>1]+a[a.length>>1])/2};
+for (const name of new Set(data.timings.map(x=>x.case))) el('operator').add(new Option(name,name));
+function render(){
+  const take={all:()=>true,accepted:x=>x.accepted,failed:x=>x.ratio===null,more:x=>x.ratio!==null&&x.iterations[1]>x.iterations[0]};
+  const rows=data.timings.filter(x=>x.source===el('source').value&&x.steps===+el('steps').value&&
+    (!el('operator').value||x.case===el('operator').value)&&take[el('subset').value](x));
+  const values=rows.filter(x=>x.ratio!==null).map(x=>x.ratio);
+  el('summary').textContent=rows.length?(rows.length+' shown  ·  '+values.length+' paired  ·  '+rows.filter(x=>x.accepted).length+' accepted  ·  '+
+    (values.length?'Median time ratio '+median(values).toFixed(2)+'×':'No jointly solved systems')):'No systems match this selection.';
+  el('rows').replaceChildren();
+  for (const x of rows) {
+    const tr=el('rows').insertRow();
+    tr.className=x.ratio===null?'failed':x.accepted?'accepted':'';
+    for(const value of [x.case,x.rhs,x.solver,x.quality.toFixed(3),x.accepted?'Accepted':'Fallback',x.iterations.join(' → '),
+      x.jacobi.toFixed(3),x.guarded.toFixed(3),x.ratio===null?'Failed':x.ratio.toFixed(2)+'×']) tr.insertCell().textContent=value;
+  }
+  el('rows').closest('.scroll').scrollTop=0;
+}
+function contrast(){
+  const pairs=data.directions.filter(x=>x.restart===+el('restart').value), values=pairs.map(x=>x.delta), middle=median(values);
+  el('stat').textContent=values.filter(x=>x>0).length+' of '+pairs.length+' needed more iterations  ·  Median difference +'+middle+(middle===1?' iteration':' iterations');
+  el('bars').replaceChildren();
+  for (const {rhs,delta} of pairs){
+    const column=document.createElement('div'),bar=document.createElement('i'),label=document.createElement('span');
+    column.className='bar'; column.textContent='+'+delta;label.textContent=rhs;bar.style.height=(2*delta)+'px';
+    column.append(bar,label);el('bars').append(column);
+  }
+}
+for (const id of ['source','steps','operator','subset']) el(id).addEventListener('change',render);
+el('restart').addEventListener('change',contrast);
+render();contrast();
+</script>
+</html>

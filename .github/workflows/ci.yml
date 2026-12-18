@@ -13,6 +13,8 @@ jobs:
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
+      VECLIB_MAXIMUM_THREADS: "1"
+      MPLBACKEND: Agg
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -21,11 +23,19 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+      - name: Reproduce the evidence note and offline report
+        run: |
+          python -S scripts/verify_results.py --check
+          python -S -m scripts.benchmark_view --check
       - name: Install CPU dependencies
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.2'
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           python -m pip check
+      - name: Verify the embedded notebook tools against source
+        run: |
+          python scripts/build_session_notebook.py
+          git diff --exit-code -- notebooks/Sequence_Sessions.ipynb
       - name: Compile Python sources
         run: python -m compileall -q bench_solvers.py dry_run.py data datasets eval models scripts train
       - name: Audit pilot and run numerical tests

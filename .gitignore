@@ -32,3 +32,16 @@ venv/
 !/reports/cv_benchmark_h4/timings.csv
 !/reports/cv_benchmark_h4/summary.json
 !/reports/cv_benchmark_h4/meta.json
+
+# Retain the small, verified review artifacts separately from raw exports.
+!/reports/benchmark.html
+!/reports/direction_pairs/
+/reports/direction_pairs/*
+!/reports/direction_pairs/README.md
+!/reports/direction_pairs/complete.json
+!/reports/direction_pairs/matrices.json
+!/reports/direction_pairs/settings.json
+!/reports/direction_pairs/pairs.csv
+/runs/
+/paper/archive-only.pdf
+/nlann-*.zip

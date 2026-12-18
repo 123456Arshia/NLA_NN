@@ -1,0 +1,3 @@
+-r requirements.txt
+# Rebuild and validate the embedded Colab session notebook.
+nbformat>=5.10,<6

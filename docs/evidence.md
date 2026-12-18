@@ -1,6 +1,8 @@
 # Evidence register
 
-The original two archives in reports/cv_benchmark and reports/cv_benchmark_h4 predate this study. The new CPU replication and diagnostics under reports/colab contain all checksummed tables for those two profiles. Their compressed checkpoints, the study packages and larger raw datasets belong in the **Execution and evidence** subfolder of the private Drive workspace. Verify each ZIP against [the SHA-256 manifest](evidence.sha256) before extraction. The complete.json files identify the inputs to the table builders. An archive from a running session without a completed manifest is ineligible.
+[Recompute the headline results](../REPRODUCING.md) · [Inspect the paired systems](verified_results.md) · [Read the report](../paper/manuscript.pdf)
+
+The original two archives in reports/cv_benchmark and reports/cv_benchmark_h4 predate this study. The current checkout includes the complete CPU replication and original diagnostic tables in reports/colab. It also includes a [compact extract](../reports/direction_pairs/README.md) with all 1,296 matched comparisons in the expanded diagnostic. Their compressed checkpoints, the study packages and larger raw datasets remain on private Drive. Execution ZIPs are under **Execution and evidence** and the input packages sit alongside the notebooks. Verify each ZIP against [the SHA-256 manifest](evidence.sha256) before extraction. The complete.json files identify the inputs to the table builders. Only complete, verified experiments contribute to the paper. Partial checkpoints support recovery only.
 
 ## Completed CPU measurements
 
@@ -31,4 +33,4 @@ For a sequence or ablation ZIP, extract it to its own directory and run `python 
 
 ## Outstanding evidence
 
-The held-out test, independent replication, expanded timing profiles and ablation require complete, inspected exports before inclusion. The adaptive method has no demonstrated held-out speedup. The manuscript remains a private draft for review.
+The extension is paused. The held-out test, independent replication, expanded timing profiles and ablation require complete, inspected exports before inclusion. See the [amended design](session_protocol.md) and [resumption guide](sessions.md) for the distinction between original and multi-session evidence. The adaptive method has no demonstrated held-out speedup. The manuscript remains a private draft for review.

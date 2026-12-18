@@ -4,6 +4,8 @@
 
 **Arshia**  /  NLA_NN  /  Technical report for review  /  19 December 2026
 
+> **Archive edition.** This report preserves the pilot analysis and its follow-up design. The [current manuscript](../paper/manuscript.pdf) and [verified results](verified_results.md) incorporate the completed Colab replication and diagnostics.
+
 ### Abstract
 
 Can a recurrent graph network reduce the time needed to solve a sparse linear system? We reanalyzed 1,320 timed trials on 33 systems. Extending a frozen network from four to twelve steps raised the number of accepted proposals from one to five. Neither horizon beat a matched Jacobi warm start on any of the 30 systems that both methods solved. Inference alone already cost more than the entire baseline solve in every such pair.
@@ -35,7 +37,7 @@ The result applies to one checkpoint, small sparse operators and one CPU impleme
 
 The 30 October 2025 project introduced the data pipeline, recurrent graph solver (RGS), training and inference comparisons. The 17 December 2026 repository update archived a later CPU benchmark [6]. These dates identify commits. Neither trial archive records an execution date or Git revision. The audit verified each decision against the 0.85 threshold in the benchmark code.
 
-The network updates a hidden vector at each node using messages along matrix entries, a gated recurrent unit and the current residual. A learned correction updates the estimate at each step. The bundled checkpoint with 169,741 parameters comes from the four-step, positive-definite training stage according to the project notes. Four steps are the primary setting. Twelve steps extend inference with the same weights.
+The network updates a hidden vector at each node using messages along matrix entries, a gated recurrent unit and the current residual. A learned correction updates the estimate at each step. The [bundled checkpoint](model.md) contains 169,741 model parameters. Its full training history is unavailable in this checkout. Four steps are the primary setting. Twelve steps extend inference with the same weights.
 
 ### Systems and controls
 

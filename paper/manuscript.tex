@@ -11,7 +11,7 @@
 \definecolor{Rule}{HTML}{BACCD1}
 \usepackage[colorlinks,linkcolor=Teal,citecolor=Teal,urlcolor=Teal]{hyperref}
 \hypersetup{pdftitle={When Neural Warm Starts Fail: Residual Quality, Computational Cost, and Efficient Reuse for Sparse Linear Systems},
- pdfauthor={Arshia},pdfsubject={Paired CPU evidence and an evaluation protocol for fixed-operator sequences}}
+ pdfauthor={Arshia},pdfsubject={CPU pilot and residual diagnostics with a separate sequence-study appendix}}
 \newcommand{\nn}{\ensuremath{\mathrm{RGS}}}
 \newcommand{\norm}[1]{\lVert #1 \rVert_2}
 \newcommand{\mat}[1]{\textsf{#1}}
@@ -47,20 +47,19 @@
 {\fontsize{24}{28}\selectfont\bfseries When Neural Warm Starts Fail:\par}
 {\fontsize{18}{22}\selectfont Residual Quality, Computational Cost, and\\Efficient Reuse for Sparse Linear Systems\par}
 \vspace{4pt}
-{\sffamily\bfseries Arshia}\hfill{\sffamily\small\color{Mute}Technical manuscript for review}\par
+{\sffamily\bfseries Arshia}\hfill{\sffamily\small\color{Mute}CPU benchmark and residual diagnostics}\par
 {\color{Rule}\hrule height .65pt}
 \vspace{7pt}
 \studytitle{Abstract}\par
-A learned initial guess must save enough solver work to cover the cost of making the prediction.
-We audited 1,320 CPU trials on 33 sparse systems using one recurrent graph network.
-Increasing the inference horizon from four to twelve steps raised acceptance from one to five systems.
-The median total time relative to a matched Jacobi warm start rose from \(4.71\) to \(12.27\).
-On all 30 jointly solved systems at both horizons, neural inference alone took longer than the full baseline solve.
+Can a smaller initial residual predict a faster sparse solve?
+We audited 1,320 CPU trials on 33 systems using one frozen recurrent graph network.
+Extending inference from four to twelve steps raised acceptance from 1/33 to 5/33.
+Among the 30 systems solved by both methods, the median total time relative to a Jacobi warm start rose from \(4.71\times\) to \(12.27\times\).
+At both settings, inference alone took longer than the full baseline solve on every paired system.
 Two accepted predictions reduced the initial residual by about 16\% yet added 60 and 25 GMRES iterations.
 \IfFileExists{followup-abstract.tex}{\input{followup-abstract.tex}}{}
-We derive a two-dimensional example of this reversal and propose an alternative for sequences with a fixed matrix.
-It projects each new right-hand side onto a short history, verifies the resulting solution and falls back to cached sparse LU.
-\IfFileExists{sequence-rows.tex}{We report its held-out evaluation separately from the archival evidence.}{The held-out evaluation of this approach remains in progress.}
+For this checkpoint and workload, accepting more predictions did not recover their cost.
+\IfFileExists{sequence-rows.tex}{The appendix reports a separate evaluation of solution reuse.}{The appendix describes a separate, paused study of solution reuse.}
 
 \section{Two conditions for an effective warm start}
 A sparse solver for \(Ax=b\) receives a candidate \(x_0\).
@@ -86,10 +85,10 @@ Vigot and Cuenot show a recurrent predictor accelerating flexible GMRES in a cas
 The present benchmark uses a frozen checkpoint and manufactured right-hand sides.
 Its negative finding concerns this model, workload and implementation.
 
-\sgn{A second opportunity.}
-When the matrix is fixed, previous systems offer direct information about its inverse.
+\sgn{A separate question.}
+For a fixed matrix, previous solutions can inform a new solve.
 Projection and extrapolation have a long history in this setting~\cite{fischer,austin}.
-We ask whether verifying a projected solution before using an existing LU factorization can reduce total sequence time.
+The appendix considers this setting separately because the pilot supplied no solution history.
 
 \newpage
 \section{Archived experiment and audit}
@@ -101,9 +100,9 @@ These are commit dates. Neither timing archive supplies an execution timestamp o
 RGS represents unknowns as nodes and nonzero matrix entries as directed edges.
 Each step aggregates learned messages, updates a gated recurrent state of width 128 and predicts a damped correction.
 The network works with \(b/\norm{b}\), evaluates residuals with the original matrix and rescales its output to the original units.
-The bundled checkpoint contains 169,741 parameters.
-Project notes associate it with a four-step training stage on symmetric positive-definite (SPD) systems.
-We treat four steps as primary. Twelve steps extend the same weights at inference.
+All neural comparisons use the same 169,741 parameters from one checkpoint.
+The two timed pilot settings differ only in how many recurrent steps run at inference.
+We held the weights fixed throughout.
 
 \subsection{Operators and right-hand sides}
 The pilot combines seven synthetic matrices with four public operators from the SuiteSparse Matrix Collection~\cite{davis,collection}.
@@ -138,7 +137,7 @@ x_N & \text{if }\norm{b-Ax_N}\text{ is finite and }\norm{b-Ax_N}\leq 0.85\norm{b
 x_J & \text{otherwise}.
 \end{cases}\label{eq:guard}
 \end{equation}
-We use conjugate gradient (CG) on SPD operators and GMRES with restart 50 otherwise~\cite{gmres,scipy}.
+We use conjugate gradient (CG) on symmetric positive-definite operators and GMRES with restart 50 otherwise~\cite{gmres,scipy}.
 The budget is 1,500 inner iterations. Success requires a zero exit code and a recomputed relative residual \(\rho(x)=\norm{b-Ax}/\norm{b}\leq 10^{-8}\).
 The original CPU logs show identical numerical outcomes across all five timed repeats of each system and method.
 
@@ -233,9 +232,45 @@ The diagnostic solves every candidate, including those the guard would reject.
 \IfFileExists{followup.tex}{\input{followup.tex}}{}
 
 \newpage
-\section{A verified reuse policy for fixed matrices}
-The pilot measures separate solves.
-To test an alternative source of savings, we now consider a fixed nonsingular \(A\) and a stream \(b_0,b_1,\ldots\) revealed in order.
+\section{Pilot conclusions and reproducibility}
+\sgn{Where the baseline matters.}
+The unpreconditioned zero start solved 27 of the 33 pilot systems.
+Each other method solved 30.
+At four steps, guarded RGS used fewer iterations on 19 pairs against the Jacobi-preconditioned zero start, but on only one pair against the Jacobi warm start.
+The latter comparison isolates the incremental benefit of the neural proposal.
+On the shifted paths at condition numbers \(10,100,1000,10000\), the median CG counts were \(25,70,180,256\).
+Every proposal fell back, so these counts reflect the conditioning response of the baseline.
+
+\sgn{Sensitivity to the shifted paths.}
+The four shifts account for 12 of the 30 jointly solved systems.
+Excluding all four reduces the median total time ratios to \(4.63\) at four steps and \(11.58\) at twelve.
+No remaining system shows a time saving.
+This calculation checks the influence of one repeated matrix structure. It does not make the remaining right-hand sides independent.
+
+\sgn{Conclusion.}
+The residual guard identified smaller residuals but failed to predict iteration savings reliably.
+Inference alone exhausted the time budget on every jointly solved pilot problem.
+The two-dimensional example explains how a change in direction can outweigh a reduction in norm.
+These findings concern one checkpoint, CPU inference and manufactured inputs on pilot matrices of order at most 1,138.
+They do not establish how other networks, larger systems or naturally occurring loads would behave.
+
+\sgn{Provenance.}
+The pilot used an Intel Core i9-9980HK, one PyTorch thread, Python 3.10.6, NumPy 1.25.1, SciPy 1.12.0 and PyTorch 2.2.2.
+The archived trial CSVs, run metadata and checkpoint are included with the source~\cite{project}.
+The paper builder verifies the checkpoint fingerprint, repeat grid, residual decisions and published summaries before constructing the evidence tables and figure.
+The checkpoint SHA-256 begins \file{3703f0b4dbfac78b}.
+
+\input{references.tex}
+
+\newpage
+\appendix
+\fancyhead[L]{\small\sffamily\bfseries\color{Teal}APPENDIX\quad\textbar\quad SEQUENCE STUDY}
+\section{Solution reuse for a fixed matrix}
+\IfFileExists{sequence-rows.tex}{}{%
+\sgn{Separate extension, paused.}
+The held-out comparison is incomplete. The available results cannot establish a speedup.}
+
+Here the solver sees a fixed nonsingular \(A\) and a stream of right-hand sides \(b_0,b_1,\ldots\) revealed in order.
 The candidate pays for one sparse LU factorization at the beginning of each sequence.
 It retains the latest \(m\leq 8\) verified direct solves as matching columns of \(B=[b_j]\) and \(X=[x_j]\).
 The solver receives no future loads or manufactured solutions.
@@ -285,7 +320,7 @@ We include this favorable control alongside smooth, abrupt and independent seque
 
 \newpage
 \section{Held-out sequence protocol}
-The internal protocol freezes the test design before evaluating the new operators.
+We fixed the workload, seeds and methods before testing the new operators. The execution plan was later amended as described in Appendix~\ref{sec:amendment}.
 The original eleven matrices and five further members of the \mat{Bai/cdde} series remain outside the held-out panel.
 The twelve new operators bring the inventory to 28.
 The public matrices represent application operators. All loads are manufactured.
@@ -338,7 +373,7 @@ A separate ablation compares history lengths \(2,4,8,16\), with and without bypa
 The ablation does not select a replacement candidate on the test set.
 
 \newpage
-\section{Evaluation and decision rule}
+\section{Evaluation and decision rules}\label{sec:amendment}
 \subsection{Complete sequence timing}
 Each method gets a separate untimed warm-up. Rotate execution order across cases, seeds and repetitions.
 Reset solver state and history for each timed repetition.
@@ -373,14 +408,22 @@ Use the 2.5th and 97.5th percentiles of the resampled medians and repeat the sum
 Only seven purposively selected families contribute. These intervals describe sensitivity to this panel, with limited precision.
 Time steps and timing repeats do not supply additional independent units.
 
-\sgn{Decision.}
+\sgn{Original decision rule.}
 Require complete paired coverage without resource errors or additional convergence losses across all workloads. On smooth sequences, require a median ratio at most \(0.90\) and an upper interval endpoint below one.
-Confirm these conditions on a fresh Colab virtual machine using the same protocol, bundle, checkpoint and device mode.
-No exploratory comparison can substitute for this test.
+Under the original design each pass runs on one Colab virtual machine (VM). Confirm the result on a fresh VM with the same protocol, bundle, checkpoint and device mode.
+
+\sgn{Amendment of 19 December 2026.}
+To accommodate session limits, a separate design allows a pass to span VMs.
+Three smooth \mat{HB/bcsstk14} blocks had finished and two had been inspected before this change.
+Each block keeps all methods, steps and repeats for one matrix, workload and seed on the same VM.
+Preserve existing observations. Require two complete passes on disjoint VM sets with matching CPU class, software and inputs. Each pass must meet the same thresholds without unresolved failures.
+
+Report each pass separately, examine sensitivity to omitting individual VMs and \mat{HB/bcsstk14}, and condition the bootstrap on the observed VM allocation.
+Only the amended rule applies to a split pass.
 
 \IfFileExists{development-rows.tex}{
 \newpage
-\section{Development results on three operators}
+\section{Exploratory development results}
 Before the held-out test, we ran each method once on 20 consecutive systems per workload
 with seed 41. The operators were two $16\times16$ grids and \mat{Bai/cdde2}.
 A single CPU thread on Colab completed all 2,640 trials at the required tolerance.
@@ -435,40 +478,11 @@ Workload & Paired & Median & Q1--Q3 & 95\% interval & Losses\\
 \end{center}
 \input{sequence-detail.tex}
 }{%
+\IfFileExists{development-rows.tex}{%
 \par\sgn{Evidence status.}
-No completed held-out run accompanies this draft.
-The decision on acceleration remains open. Single-system measurements cannot establish a benefit for a method that uses history.
+The held-out study is paused. Partial blocks are excluded from this report.
+No completed independent replication of the sequence comparison is available here.}{}
 }
 \IfFileExists{ablation.tex}{\input{ablation.tex}}{}
 
-\newpage
-\section{Interpretation and reproducibility}
-\sgn{Where the baseline matters.}
-The unpreconditioned zero start solved 27 of the 33 pilot systems.
-Each other method solved 30.
-At four steps, guarded RGS used fewer iterations on 19 pairs against the Jacobi-preconditioned zero start, but on only one pair against the Jacobi warm start.
-The latter comparison isolates the incremental benefit of the neural proposal.
-On the shifted paths at condition numbers \(10,100,1000,10000\), the median CG counts were \(25,70,180,256\).
-Every proposal fell back, so these counts reflect the conditioning response of the baseline.
-
-\sgn{Sensitivity to the shifted paths.}
-The four shifts account for 12 of the 30 jointly solved systems.
-Excluding all four reduces the median total time ratios to \(4.63\) at four steps and \(11.58\) at twelve.
-No remaining system shows a time saving.
-This calculation checks the influence of one repeated matrix structure. It does not make the remaining right-hand sides independent.
-
-\sgn{Scope.}
-The pilot tests one checkpoint, one CPU and matrices of order at most 1,138.
-It provides direct evidence of a cost barrier for this implementation.
-Other checkpoint choices, batching, transfer costs and naturally occurring right-hand sides may change the result.
-The new sequence protocol also changes the information available to each method.
-Any sequence advantage must therefore be stated for that workload and comparator.
-
-\sgn{Provenance.}
-The pilot used an Intel Core i9-9980HK, one PyTorch thread, Python 3.10.6, NumPy 1.25.1, SciPy 1.12.0 and PyTorch 2.2.2.
-The archived trial CSVs, run metadata and checkpoint are included with the source~\cite{project}.
-The paper builder verifies the checkpoint fingerprint, repeat grid, residual decisions and published summaries before constructing the evidence tables and figure.
-The checkpoint SHA-256 begins \file{3703f0b4dbfac78b}.
-
-\input{references.tex}
 \end{document}

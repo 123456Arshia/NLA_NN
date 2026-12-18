@@ -1,10 +1,12 @@
 # Rebuilding the manuscript
 
-[Read the PDF](manuscript.pdf) or edit [the article](manuscript.tex) and [its references](references.tex). The private research draft distinguishes the October 2025 project, the December 2026 archive and prospective sequence tests. The sequence decision follows [the frozen protocol](../docs/protocol.md).
+[Read the PDF](manuscript.pdf) or edit [the article](manuscript.tex) and [its references](references.tex). The main report covers the October 2025 project, the December 2026 pilot, CPU replication and residual diagnostics. The two timed pilot settings use one frozen checkpoint at four and twelve recurrent steps. The diagnostics also test eight steps with the same weights.
+
+The separate sequence study is paused. Its appendix reports descriptive development results, excludes partial held-out timings and distinguishes [the original design](../docs/protocol.md) from [the amendment for multiple CPU sessions](../docs/session_protocol.md). The amendment followed inspection of two blocks. Neither design has established acceleration.
 
 ## Review edition
 
-For the current draft, collect the completed execution ZIPs named in [the evidence manifest](../docs/evidence.sha256) from the private Drive **Execution and evidence** folder. Preserve their filenames. The replication and original diagnostics are checked into the repository. The review builder verifies each required ZIP, recreates the development numbers from the trials and reads only the checksummed CSV and JSON files needed by the paper. Interrupted sessions remain separate.
+The current edition uses two completed CPU ZIPs from [the evidence manifest](../docs/evidence.sha256), `nlann-directions-frozen01-cpu.zip` and `nlann-sequence_dev-study01-cpu.zip`. Keep the original filenames in one private directory. The review builder verifies both ZIPs and regenerates the development numbers from the trial records. The replication and original diagnostics use the checksummed tables in the repository. The compact direction pairs support inspection, while the full private archive supplies the 5,184 underlying solves for the paper. No cloud service or new experiment is needed if the archives are already available.
 
 ```sh
 python paper/review.py "/path/to/Execution and evidence"
@@ -49,4 +51,4 @@ python paper/build.py \
 
 - `--replicate` adds the independent repeat of the archived comparison. `--explain` adds the three original matched diagnostic pairs on Bai/cdde2. `--directions` adds the twelve new pairs, restart sensitivity and related-matrix comparisons. Pass `--timing` once per device. The builder verifies v1 and v2 exports using `eval.colab_study.verify_legacy_run` and computes the reported contrasts from the raw trials.
 - `--run` and `--replica` require `sequence_test` exports. Supply the primary run before a replication. `--ablation` requires an `ablation` export. The builder calls `eval.sequence_analysis.analyze`, which checks the manifest and trial grid and regenerates the `analysis/` subdirectory. The raw files remain unchanged.
-- The article omits missing experiments. A successful build is independent of the scientific decision. Only the sequence analysis can permit an acceleration claim after checking both runs. Review the per-method failure counts, provenance, denominators and any protocol deviations before submission.
+- The article omits missing experiments. The direct builder applies only the original eligibility checks to complete, uninterrupted runs. Do not pass partial blocks, recovered runs or split-session exports to `--run` or `--replica`. Split-session results require separate analysis under the amendment. A successful PDF build carries no scientific approval.

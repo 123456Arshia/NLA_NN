@@ -1,3 +1,9 @@
 # Verification hashes cover the exact CSV bytes, including CRLF records.
 reports/colab/**/*.csv -text whitespace=cr-at-eol
 reports/colab/**/*.json -text
+reports/cv_benchmark*/timings.csv -text
+reports/direction_pairs/*.csv -text whitespace=cr-at-eol
+reports/direction_pairs/*.json -text
+docs/figures/*.svg text eol=lf linguist-generated=true
+notebooks/Sequence_Sessions.ipynb text eol=lf linguist-generated=true
+reports/benchmark.html text eol=lf linguist-generated=true
