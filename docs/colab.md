@@ -1,5 +1,8 @@
 # Private Colab study guide
 
+For paired CPU measurements across multiple VMs, follow [Sequence sessions](sessions.md).
+The original notebook below covers the pilot and uninterrupted sequence profiles.
+
 Use **Neural_Warm_Starts_Study.ipynb** and **nlann-study-v2.zip** in the same **NLA_NN - Colab Research** folder at the top of My Drive. The historical Neural_Warm_Starts.ipynb and nlann-colab.zip pair stays intact for comparison. The study notebook verifies the package before extraction, then runs the study on the VM. Keep saved outputs and weights restricted. No repository credentials are needed.
 
 ## Sequence study

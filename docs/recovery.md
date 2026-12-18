@@ -1,5 +1,8 @@
 # Recover an interrupted sequence study
 
+For the amended Colab study use [Sequence sessions](sessions.md) to resume verified blocks.
+The recovery procedure below remains descriptive and separate from the fresh replication.
+
 Prefer an uninterrupted CPU run and an independent repeat on a fresh Colab VM. If the original VM still exists, rerun the ordinary profile with the same label, device and bundle. The original runner rechecks its checkpoints before continuing. On a new VM it creates a different run.
 
 Use [the recovery tool](../scripts/recover_sequence.py) when an interruption makes a single-VM run impractical. This is a descriptive follow-up outside the [frozen decision rule](protocol.md). A result assembled across VMs cannot support an acceleration claim or serve as an independent reproduction. Keep each independent experiment in its own recovery directory.
