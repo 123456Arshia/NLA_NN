@@ -5,6 +5,15 @@ point for conjugate gradient (CG) and restarted GMRES. The network proposes an
 initial solution from the sparse matrix and right-hand side. A residual check
 selects either the proposal or a Jacobi warm start.
 
+## Colab research edition
+
+[Colab setup and protocol](docs/colab.md) · [Technical report](docs/technical_report.md)
+
+The original project dates to October 2025. The December 2026 archive compares
+two inference horizons of one checkpoint. This edition adds a trial audit and
+a study of initial residual direction, GMRES restart and end-to-end cost.
+The new experiment profiles are separate from the historical results.
+
 ## Benchmark results
 
 The CPU benchmark covers **33 systems across 11 matrices**, including four
