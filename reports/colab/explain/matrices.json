@@ -1,0 +1,30 @@
+{
+  "Bai/cdde2": {
+    "condition": 54.78707813383271,
+    "diagonal_max": 3.970703125,
+    "diagonal_min": 3.970703125,
+    "nnz": 4681,
+    "order": 961,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/Bai/cdde2.tar.gz",
+      "condition_method": "dense_svd",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/Bai/cdde2",
+      "matrix_sha256": "953990f0d70b78867f79af270f871116242f422d58ec9031d60216821e352b9d"
+    },
+    "spd": false
+  },
+  "saddle_point": {
+    "condition": 7.997902417870674,
+    "diagonal_max": 2.0,
+    "diagonal_min": 0.0,
+    "nnz": 958,
+    "order": 288,
+    "provenance": {
+      "condition_method": "dense_eigenvalues",
+      "construction": "192 primal variables, 96 pairwise difference constraints",
+      "kind": "synthetic"
+    },
+    "spd": false
+  }
+}

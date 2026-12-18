@@ -1,0 +1,3 @@
+# Verification hashes cover the exact CSV bytes, including CRLF records.
+reports/colab/**/*.csv -text whitespace=cr-at-eol
+reports/colab/**/*.json -text

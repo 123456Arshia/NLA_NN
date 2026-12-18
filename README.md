@@ -1,76 +1,87 @@
-# NLANN · Neural Warm Starts for Sparse Linear Systems
+# Neural warm starts and solution reuse for sparse linear systems
 
-NLANN tests whether a recurrent graph neural network can improve the starting
-point for conjugate gradient (CG) and restarted GMRES. The network proposes an
-initial solution from the sparse matrix and right-hand side. A residual check
-selects either the proposal or a Jacobi warm start.
+Can a better initial guess save more time than it costs to compute? The
+[October 2025 project](https://github.com/123456Arshia/NLA_NN/commit/d5cafd16242d0dd48ebe15b562f525dd1daf8333)
+built a recurrent graph network for conjugate gradient (CG) and restarted GMRES.
+The [December 2026 benchmark archive](docs/cv_benchmark.md) lets us test that
+question using one frozen checkpoint. A separate study asks when previous
+solutions can accelerate a sequence of solves with a fixed matrix.
 
-## Colab research edition
+[Manuscript PDF](paper/manuscript.pdf) · [LaTeX source](paper/manuscript.tex) ·
+[Colab notebook](notebooks/Neural_Warm_Starts_Study.ipynb) · [Study protocol](docs/protocol.md)
 
-[Colab setup and protocol](docs/colab.md) · [Technical report](docs/technical_report.md)
+## Archived CPU evidence
 
-The original project dates to October 2025. The December 2026 archive compares
-two inference horizons of one checkpoint. This edition adds a trial audit and
-a study of initial residual direction, GMRES restart and end-to-end cost.
-The new experiment profiles are separate from the historical results.
+The audit covers **1,320 timed trials on 33 systems across 11 matrices**.
+Both the guarded network and the matched Jacobi warm start solved 30 systems
+at each horizon. All three failures were on the circuit matrix Rajat/rajat04.
 
-## Benchmark results
+| Inference steps | Accepted | Fewer iterations | Faster solves | Median time relative to Jacobi |
+|---|---:|---:|---:|---:|
+| [4](reports/cv_benchmark_h4/timings.csv) | 1/33 | 1/30 | 0/30 | 4.71× |
+| [12](reports/cv_benchmark/timings.csv) | 5/33 | 2/30 | 0/30 | 12.27× |
 
-The CPU benchmark covers **33 systems across 11 matrices**, including four
-SuiteSparse problems and a condition-number sweep from **10 to 10,000**.
-The four-step neural method and matched Jacobi warm start each converged on
-**30 of 33 systems**. The neural method used one fewer Krylov iteration on one
-system and had a **4.71× median paired runtime** relative to Jacobi, including
-graph construction and neural inference.
+The guard requires at least a 15% reduction in initial residual relative to
+Jacobi. Even rejected predictions incur the full inference cost. For each
+jointly solved system we divide the median of five guarded timings by the corresponding Jacobi median, then
+take the median of those ratios. Even inference alone exceeded the full
+baseline time on every paired system at both horizons.
 
-[Experimental design and results](docs/cv_benchmark.md) ·
-[Per-trial data](reports/cv_benchmark_h4/timings.csv) ·
-[Aggregate results](reports/cv_benchmark_h4/summary.json)
+On two right-hand sides of Bai/cdde2, accepted twelve-step predictions
+reduced the initial residual by about 16% yet raised GMRES iterations from
+140 to 200 and from 170 to 195. The [technical report](docs/technical_report.md)
+examines why the residual norm alone can mislead.
+
+## Colab replication
+
+The [new CPU run](reports/colab/replicate/timing_summary.csv) reproduced the acceptance counts, the three failures and zero faster solves. Median time ratios were 4.91× and 11.26×. In a [separate diagnostic](reports/colab/explain/pairs.csv), twelve-step neural proposals required 47, 61 and 32 more iterations than starts with matching residual norm on the three original Bai/cdde2 inputs at restart 50. The matched control uses the true solution and serves only to diagnose residual direction.
+
+The [evidence register](docs/evidence.md) lists verified runs, archive checksums and outstanding measurements.
+
+## Sequence study
+
+The [adaptive solver](eval/sequence_solvers.py) projects each new right-hand
+side onto up to eight previous directly solved cases. It verifies the candidate
+against the original system at relative tolerance `1e-8` and uses cached sparse
+LU when necessary. After eight consecutive rejected projections, it bypasses
+projection for eight solves.
+
+The [held-out design](docs/protocol.md) compares 11 methods on 12 operators
+across seven families. Four manufactured workloads, three seeds and 32 steps
+give **4,608 systems** before timing repeats. The primary comparison uses
+smoothly varying inputs. We charge setup once per sequence and compare with
+the fastest competing method that solved every step in every repeat.
+A speedup claim requires a median time ratio of at most 0.90, a 95% interval
+entirely below 1, complete coverage, no lost convergence and independent
+replication on a second Colab runtime.
 
 ## Quick start
 
-Use Python 3.10 or later. Run the following from the repository root.
+In Colab, keep `Neural_Warm_Starts_Study.ipynb` and `nlann-study-v2.zip`
+together in the study folder. Start with `sequence_check` on CPU. See the
+[Colab guide](docs/colab.md). To rebuild the [bundle](scripts/build_colab_bundle.py)
+from a committed checkout, run `python scripts/build_colab_bundle.py --fetch`
+and use the matching SHA-256 in the notebook.
+
+For a CPU check from the repository root, use Python 3.10 or later.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-
-python -m eval.run_experiments --suite synthetic --offline --horizon 4 \
-  --rhs-count 1 --repeats 1 --warmups 0 --output-dir reports/smoke_test
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python -m eval.audit_pilot
+python -m unittest discover -s tests
+python -m eval.sequence_study --profile sequence_check
 ```
 
-The smoke run uses the bundled checkpoint and exercises both CG and GMRES on
-three generated matrices. GitHub Actions runs this check on Linux.
+The check exercises the solvers on small generated matrices. Use the
+[analysis tool](eval/sequence_analysis.py) on completed runs to rebuild tables
+and figures without rerunning the solvers. With pdfLaTeX installed,
+`python paper/build.py` rebuilds the manuscript from the archive.
+Run `python paper/build.py --help` for additional verified experiment inputs.
 
-## Reproduce the full benchmark
-
-```bash
-OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
-  python -m eval.run_experiments --horizon 4 --output-dir reports/experiments
-```
-
-The full run downloads the selected SuiteSparse matrices on first use and
-caches them under `cache/suitesparse/`. It generates three right-hand sides per
-matrix and records five timed trials per method and right-hand side. The
-four-step horizon matches the curriculum stage that produced the checkpoint.
-
-Use `--suite conditioning` for the offline condition-number sweep, `--offline`
-to reuse cached matrices, or `--suitesparse GROUP/MATRIX` to select a
-specific SuiteSparse problem. Each run writes `timings.csv`, `summary.json`,
-and `meta.json` with solver settings, package versions, and the checkpoint
-checksum. The report also includes the archived 12-step run.
-
-## Code and data
-
-- [Sparse matrix suites](eval/experiment_cases.py) generate the synthetic problems and load SuiteSparse matrices.
-- [Benchmark runner](eval/run_experiments.py) records convergence, iterations, forward error, and total runtime.
-- [Graph model](models/rgs.py) implements the recurrent warm start.
-- [Dataset and training workflow](docs/training.md) covers synthetic generation, splitting, training, and local evaluations.
-- [Bundled checkpoint](models/rgs/best.pt) is the same artifact used for both archived runs.
-
-SuiteSparse matrices are downloaded from the original collection. The
-[benchmark report](docs/cv_benchmark.md) links to each matrix and the archived
-run records checksums for the downloaded Matrix Market files.
-[Matrix sources](docs/phase1_curated_sources.md) · [SuiteSparse Matrix Collection](https://sparse.tamu.edu/about) ·
+[Training workflow](docs/training.md) · [Model](models/rgs.py) ·
+[Checkpoint](models/rgs/best.pt) · [Matrix sources and checksums](docs/matrix_sources.json) ·
+[SuiteSparse collection](https://sparse.tamu.edu/about) ·
 [Davis and Hu (2011)](https://doi.org/10.1145/2049662.2049663)
