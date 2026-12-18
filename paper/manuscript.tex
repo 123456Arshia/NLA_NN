@@ -60,7 +60,7 @@ Two accepted predictions reduced the initial residual by about 16\% yet added 60
 \IfFileExists{followup-abstract.tex}{\input{followup-abstract.tex}}{}
 We derive a two-dimensional example of this reversal and propose an alternative for sequences with a fixed matrix.
 It projects each new right-hand side onto a short history, verifies the resulting solution and falls back to cached sparse LU.
-\IfFileExists{sequence-rows.tex}{We report its held-out evaluation separately from the archival evidence.}{The sequence study is a prospective protocol. Its performance remains unmeasured in this draft.}
+\IfFileExists{sequence-rows.tex}{We report its held-out evaluation separately from the archival evidence.}{The held-out evaluation of this approach remains in progress.}
 
 \section{Two conditions for an effective warm start}
 A sparse solver for \(Ax=b\) receives a candidate \(x_0\).
@@ -378,6 +378,42 @@ Require complete paired coverage without resource errors or additional convergen
 Confirm these conditions on a fresh Colab virtual machine using the same protocol, bundle, checkpoint and device mode.
 No exploratory comparison can substitute for this test.
 
+\IfFileExists{development-rows.tex}{
+\newpage
+\section{Development results on three operators}
+Before the held-out test, we ran each method once on 20 consecutive systems per workload
+with seed 41. The operators were two $16\times16$ grids and \mat{Bai/cdde2}.
+A single CPU thread on Colab completed all 2,640 trials at the required tolerance.
+We retained the preselected history length and skip rule.
+These three operators have no weight in the held-out estimates.
+
+\begin{center}
+\includegraphics[width=\linewidth]{development.pdf}
+\captionof{figure}{One observation per operator and workload. A point left of one indicates lower measured cost for adaptive reuse. The connecting lines show the observed range. The fastest competing method in all twelve sequences was cached LU.}
+\end{center}
+\begin{center}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Workload & Accepted & LU solves & Skipped & Median time ratio\\
+\midrule
+\inputrows development-rows.tex
+\bottomrule
+\end{tabular*}
+\studytable{Each row covers 60 right-hand sides. The LU count includes the cold start and every bypass. Skipped counts the subset on which the policy temporarily bypassed projection. Ratios summarize three whole-sequence comparisons, including setup.}
+\end{center}
+
+\sgn{What the controls reveal.}
+On the favorable rank-four sequences the method needed only four direct solves per operator.
+The remaining 48 projections passed residual verification, yet the median time ratio still exceeded one.
+For these small matrices, projection and verification can cost as much as applying the cached factors.
+
+\sgn{Why timing repetitions matter.}
+The independent convection--diffusion sequence recorded a ratio below one despite accepting
+no projections. Both methods applied LU on every system and the adaptive method did extra work.
+A single run cannot distinguish an implementation advantage from ordinary timing variation.
+This observation illustrates the role of three repetitions and a fresh virtual machine in the held-out design.
+}{}
 \IfFileExists{sequence-rows.tex}{%
 \newpage
 \section{Held-out sequence measurements}
@@ -399,9 +435,9 @@ Workload & Paired & Median & Q1--Q3 & 95\% interval & Losses\\
 \end{center}
 \input{sequence-detail.tex}
 }{%
-\sgn{Evidence status.}
+\par\sgn{Evidence status.}
 No completed held-out run accompanies this draft.
-The sequence comparisons remain prospective. Single-system measurements cannot establish a benefit for a method that uses history.
+The decision on acceleration remains open. Single-system measurements cannot establish a benefit for a method that uses history.
 }
 \IfFileExists{ablation.tex}{\input{ablation.tex}}{}
 

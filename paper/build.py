@@ -271,6 +271,7 @@ def ablation_results(tmp, run):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--development", action="store_true", help="Include the audited 12 development sequences")
     parser.add_argument("--run", type=Path, help="Complete primary sequence_test directory")
     parser.add_argument("--replica", type=Path, help="Complete sequence_test on another VM")
     parser.add_argument("--ablation", type=Path, help="Complete ablation directory")
@@ -285,6 +286,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="nlann-paper-") as folder:
         tmp = Path(folder)
         build_pilot(tmp)
+        if args.development:
+            from paper.development import build
+            build(tmp)
         if args.replicate or args.explain or args.directions or args.timing:
             from paper.colab_tables import followup
             followup(tmp, args)

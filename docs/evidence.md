@@ -8,6 +8,7 @@ The original two archives in reports/cv_benchmark and reports/cv_benchmark_h4 pr
 |---|---:|---|
 | replicate | 1,320 | The two horizons again accepted 1/33 and 5/33. Median cost was 4.91× and 11.26× Jacobi on 30 paired systems. |
 | explain | 216 | At restart 50 on the three original Bai/cdde2 loads, twelve-step raw proposals needed 47, 61 and 32 extra iterations over the equal-norm oracle. |
+| directions | 5,184 | All twelve fresh Gaussian Bai/cdde2 solves needed more GMRES iterations from the raw prediction than the norm-matched control at horizon 12. The median gap was 51 at restart 50 and 1 at restart 100. |
 | sequence_check | 352 | Code verification on two small grids. |
 | sequence_dev | 2,640 | Three operators, seed 41, one timing replicate and 20 right-hand sides per sequence. |
 
@@ -21,11 +22,13 @@ The v1 Colab package preserved the pilot extension before the sequence study. It
 python -m eval.audit_pilot
 python -m eval.colab_study --verify-only reports/colab/replicate
 python -m eval.colab_study --verify-only reports/colab/explain
-python paper/build.py --replicate reports/colab/replicate --explain reports/colab/explain
+python paper/build.py --development --replicate reports/colab/replicate --explain reports/colab/explain
 ```
+
+The commands above reproduce the pilot and development sections. Use `python paper/review.py "/path/to/Execution and evidence"` with the completed ZIP files to include all measured extensions, including the direction study.
 
 For a sequence or ablation ZIP, extract it to its own directory and run `python -m eval.sequence_analysis DIR`. To evaluate the independent replication, add `--replica FRESH_DIR` to that same command. A complete result on one VM is insufficient for the planned acceleration claim. See [the guide](colab.md) for notebook controls.
 
 ## Outstanding evidence
 
-The held-out test, independent replication, full direction experiment, expanded timing profiles and ablation require complete, inspected exports before inclusion. The adaptive method has no demonstrated held-out speedup. The manuscript remains a private draft for review.
+The held-out test, independent replication, expanded timing profiles and ablation require complete, inspected exports before inclusion. The adaptive method has no demonstrated held-out speedup. The manuscript remains a private draft for review.

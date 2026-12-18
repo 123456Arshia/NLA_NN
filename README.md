@@ -36,6 +36,8 @@ examines why the residual norm alone can mislead.
 
 The [new CPU run](reports/colab/replicate/timing_summary.csv) reproduced the acceptance counts, the three failures and zero faster solves. Median time ratios were 4.91× and 11.26×. In a [separate diagnostic](reports/colab/explain/pairs.csv), twelve-step neural proposals required 47, 61 and 32 more iterations than starts with matching residual norm on the three original Bai/cdde2 inputs at restart 50. The matched control uses the true solution and serves only to diagnose residual direction.
 
+The 5,184-solve direction study tested six related matrices. On the 12 fresh Gaussian Bai/cdde2 inputs, the neural proposal always reduced the initial residual relative to Jacobi. It took more GMRES iterations than the norm-matched control on all twelve. The median penalty was 51 iterations at restart 50 and one at restart 100. On Bai/cdde5, both matched arms failed at twelve steps and restart 50 on all 24 inputs. These results are specific to the stated checkpoint, operators and solver settings.
+
 The [evidence register](docs/evidence.md) lists verified runs, archive checksums and outstanding measurements.
 
 ## Sequence study

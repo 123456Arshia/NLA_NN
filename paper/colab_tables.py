@@ -152,7 +152,7 @@ def probe(path, profile, abstract):
         if primary:
             abstract.append(
                 rf"On {len(primary)} jointly solved fresh Gaussian inputs for \mat{{Bai/cdde2}}, "
-                rf"the median iteration difference from a norm-matched Jacobi control was \({delta}\).")
+                rf"the median difference from the matched control was \({delta}\) iterations at restart 50.")
         contrasts = []
         for restart in (20, 50, 100):
             v = groups[restart]
@@ -161,6 +161,17 @@ def probe(path, profile, abstract):
         findings += "\n" + table("rrrrrr", "Restart & Paired & Fewer & Equal & More & Median change",
                                  contrasts, r"Raw versus matched starts for the same 12 Gaussian solutions. "
                                  r"The three rows reuse the same predictions. Only restart 50 is primary.")
+        if len(primary) == 12 and len(groups[100]) == 12:
+            starts = [maps[i, 50] for i in range(12)]
+            observed = [float(m["rgs_raw"]["initial_residual"]) /
+                        float(m["jacobi_warm"]["initial_residual"]) for m in starts]
+            findings += ("\n\n" + r"\sgn{Effect of restart length.} "
+                         rf"The median neural-to-Jacobi residual ratio was {median(observed):.3f}. "
+                         rf"The guard would accept {sum(x <= .85 for x in observed)} of 12 predictions "
+                         r"using full precision. Restarting every 100 iterations gave a median "
+                         rf"raw-minus-matched difference of \({median(groups[100]):+g}\), compared with "
+                         rf"\({delta}\) at restart 50. The size of the penalty depends on the "
+                         r"restart choice. These counts alone cannot establish a wall-time benefit.")
         findings += extension(trials)
     return note + "\n" + text + findings
 
@@ -215,7 +226,14 @@ def extension(trials):
         r"The remaining contrasts use the same Gaussian coordinates and masks across six related "
         r"operators. They describe sensitivity to the matrix and sparsity of the solution. "
         r"The six rows per solution class do not give six independent replications.",
-        matched, r"\subsection{Replaying the original guard}",
+        matched,
+        (r"Neither the raw nor the matched start converged on \mat{Bai/cdde5} at twelve steps "
+         r"and restart 50. The iteration contrasts omit these 24 systems. Counting them as ties "
+         r"would conceal a shared convergence failure."
+         if all(controls["Bai/cdde5", kind, 12]["raw_converged"] ==
+                controls["Bai/cdde5", kind, 12]["oracle_converged"] == 0
+                for kind in ("gaussian", "sparse")) else ""),
+        r"\subsection{Replaying the original guard}",
         r"Because each forced solve is available, applying Eq.~\eqref{eq:guard} to each residual "
         r"pair determines which solve would have run. This replay measures decisions and solver "
         r"iterations without estimating elapsed time. The experiment uses the original threshold "
