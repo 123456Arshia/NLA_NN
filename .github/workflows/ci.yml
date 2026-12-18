@@ -28,6 +28,21 @@ jobs:
           python -m pip check
       - name: Compile Python sources
         run: python -m compileall -q bench_solvers.py dry_run.py data datasets eval models scripts train
+      - name: Audit pilot and run numerical tests
+        run: |
+          python -m eval.audit_pilot > "$RUNNER_TEMP/audit.json"
+          python -m unittest discover -s tests -v
+      - name: Run every sequence solver and validate the analysis
+        run: |
+          python -m eval.sequence_study --profile sequence_check --output "$RUNNER_TEMP/check"
+          python -m eval.sequence_analysis "$RUNNER_TEMP"/check/study01/sequence_check-*
+          python - "$RUNNER_TEMP"/check/study01/sequence_check-* <<'PY'
+          import csv, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          rows = list(csv.DictReader((root / "trials.csv").open()))
+          assert len(rows) == 352 and all(r["status"] == "ok" for r in rows)
+          assert not json.loads((root / "analysis/results.json").read_text())["claim_permitted"]
+          PY
       - name: Run the offline synthetic benchmark
         run: |
           python -m eval.run_experiments \

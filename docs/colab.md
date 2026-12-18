@@ -1,12 +1,41 @@
-# Colab study guide
+# Private Colab study guide
 
-Open **Neural_Warm_Starts.ipynb** with Google Colaboratory from the private **NLA_NN - Colab Research** folder. Leave **nlann-colab.zip** beside it in that folder at the top of My Drive. The notebook reads the archive, checks its SHA-256 and expands it in the temporary VM. No GitHub login, cloning, local Python installation or matrix download is needed. The private bundle contains original model weights. Review permissions before sharing it or a notebook with saved output.
+Use **Neural_Warm_Starts_Study.ipynb** and **nlann-study-v2.zip** in the same **NLA_NN - Colab Research** folder at the top of My Drive. The historical Neural_Warm_Starts.ipynb and nlann-colab.zip pair stays intact for comparison. The study notebook verifies the package before extraction, then runs the study on the VM. Keep saved outputs and weights restricted. No repository credentials are needed.
 
-## First pass
+## Sequence study
 
-1. Run all with `check` and `auto` on the default CPU runtime. Approve Drive mounting when Colab asks. This reads the pilot, validates the archive, verifies the two-dimensional example and times one repeat on three synthetic systems. Disregard the timing estimates in this check.
+Read [the prospective protocol](protocol.md) before starting. Use one CPU runtime at a time per timed run. Keep the original package and all run folders. A fresh VM must start a separate timing run.
+
+| Profile | Scope | Timed rows |
+|---|---|---:|
+| sequence_check | Small SPD and nonsymmetric operators, all eleven methods | 352 |
+| sequence_dev | Two generated operators and Bai/cdde2, development seed 41 | 2,640 |
+| sequence_test | 12 held-out operators, 4 workloads, 3 seeds, 32 steps, 11 methods and 3 repeats | 152,064 |
+| ablation | Same systems, eight history configurations and cached LU | 124,416 |
+| analyze | Read completed sequence export and optional independent replica | 0 |
+
+Run the first two profiles before using sequence_test. Keep the eight-vector, eight-miss, eight-solve policy fixed. The first held-out run and fresh-VM replication should use distinct labels and the identical ZIP. Use analyze to rebuild the analysis from completed runs. Diagnostic and development results cannot pass the acceleration gate. No GPU is needed for these CPU comparisons.
+
+The [source inventory](matrix_sources.json) pins the Matrix Market payloads by SHA-256, including all six new public operators. Archive headers are unchanged. The original 11 plus 5 further Bai operators and 12 evaluation operators make 28. Small verification and development grids do not count as additional evaluation operators. Dates for archived project work and follow-up evaluation are separate.
+
+## Packaging and audit
+
+In a clean checkout, run `python scripts/build_colab_bundle.py --fetch`. If rebuilding at a different revision, digest or compression version, update the notebook's expected hash after checking the printed digest against your own archive. Preserve the original bundle to replicate a run. The package embeds REVISION, the input file hashes, the original model, both archived timing exports and 15 matrix archives. The required dependencies are in requirements.txt. Run-specific settings include exact package and hardware information. From the package root these are equivalent commands for a small verification run.
+
+```sh
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python -m unittest discover -s tests
+python -m eval.sequence_study --profile sequence_check --output runs
+python -m eval.sequence_analysis runs/study01/sequence_check-*
+```
+
+In each sequence run, settings.json freezes inputs, matrices.json identifies the realized matrices and trials.csv records paired trials. Only complete.json authorizes analysis. A solver exception leaves explicit failed rows for the affected solves. Process RSS is cumulative. CUDA allocator peaks are device-specific. Prefix ratios include setup and use the same eligible baselines throughout each stream. Retain partial and unsuccessful runs for audit. Keep large archives and exports in restricted Drive storage.
+
+## Pilot extension
+
+1. Run all with `check` and `cpu` on the default CPU runtime. Approve Drive mounting when Colab asks. This reads the pilot, validates the archive, verifies the two-dimensional example and times one repeat on three synthetic systems. Disregard the timing estimates in this check.
 2. Select `replicate` on CPU to compare with the original acceptance and convergence counts. Expect hardware-dependent timings. Select `explain` to force the proposals the archived guard hid.
-3. Select `directions` for the expanded GMRES experiment. An accelerator speeds only the model portion if it helps at all. Run `timing` on a GPU runtime with `both` for CPU then CUDA inference on the same host. This explicitly runs twice as many trials. If you want only CUDA inference use `cuda`. Choose a fresh run label for an independent repeat. After changing runtime, run all cells again.
+3. Select `directions` for the expanded GMRES experiment. An accelerator speeds only the model portion if it helps at all. Run `timing` on CPU first, then on a GPU runtime with `cuda` if available within the cumulative four-hour budget. Record host differences. Choose a fresh run label for an independent repeat. After changing runtime, run all cells again.
 4. Disconnect the accelerator when done. The notebook never changes the runtime or purchases compute. Colab resource availability can change. See the [Colab FAQ](https://research.google.com/colaboratory/faq.html).
 
 ## Reading a run

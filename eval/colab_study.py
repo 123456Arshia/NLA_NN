@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 import os
 import platform
 import re
@@ -14,17 +15,20 @@ import uuid
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from itertools import product
 from pathlib import Path
 
 import numpy as np
 import scipy
 import torch
 
-from bench_solvers import jacobi_inverse, sha256_of
+from bench_solvers import current_git_sha, jacobi_inverse, sha256_of
 from eval.benchmark_timing import RGSWarmStart, measure_case
 from eval.direction_probe import probe
-from eval.experiment_cases import DEFAULT_SUITESPARSE, conditioning_cases, suitesparse_case, synthetic_cases
-from eval.probe_summary import summarize_probes
+from eval.experiment_cases import (
+    DEFAULT_CONDITION_TARGETS, DEFAULT_SUITESPARSE, conditioning_cases, suitesparse_case, synthetic_cases,
+)
+from eval.probe_summary import METHODS as PROBE_METHODS, summarize_probes
 from eval.run_experiments import THREAD_ENV, summarize
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +36,16 @@ CHECKPOINT = ROOT / "models/rgs/best.pt"
 GUARD, TOL, LIMIT = 0.85, 1e-8, 1500
 BAI = tuple(f"Bai/cdde{i}" for i in range(1, 7))
 ARCHIVE = "d93844255e70c5abefb087bf58e49874581f365e"
+TIMED_METHODS = ("zero", "jacobi_preconditioned", "jacobi_warm", "rgs_guarded")
+SYNTHETIC = ("anisotropic_poisson", "advection_diffusion", "saddle_point")
+CONDITIONING = tuple(f"shifted_laplacian_kappa_{k:g}" for k in DEFAULT_CONDITION_TARGETS)
+EXPECTED_CASES = {
+    "check": SYNTHETIC,
+    "replicate": SYNTHETIC + CONDITIONING + DEFAULT_SUITESPARSE,
+    "explain": ("saddle_point", "Bai/cdde2"),
+    "directions": BAI,
+    "timing": BAI,
+}
 
 
 @dataclass(frozen=True)
@@ -108,6 +122,11 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def code_revision():
+    revision = ROOT / "REVISION"
+    return revision.read_text(encoding="utf-8").strip() if revision.is_file() else current_git_sha()
+
+
 def env_info(device, timed):
     cpu = platform.processor()
     if Path("/proc/cpuinfo").exists():
@@ -116,7 +135,8 @@ def env_info(device, timed):
                 cpu = line.split(":", 1)[1].strip()
                 break
     details = dict(
-        cpu=cpu, machine=platform.machine(), python=platform.python_version(),
+        cpu=cpu, machine=platform.machine(), platform=platform.platform(), python=platform.python_version(),
+        colab=any(key in os.environ for key in ("COLAB_RELEASE_TAG", "COLAB_GPU", "COLAB_BACKEND_VERSION")),
         numpy=np.__version__, scipy=scipy.__version__, torch=str(torch.__version__),
         threads=torch.get_num_threads(), thread_environment={k: os.getenv(k) for k in THREAD_ENV},
         model_device=device, solver_device="cpu", precision="float64",
@@ -143,22 +163,36 @@ def collect(case, plan, kind, h, model):
             if case.spd:
                 raise ValueError("The direction study uses GMRES only")
             candidate, _, _ = model.propose(case.A, b)
+            if not np.isfinite(candidate).all():
+                raise ValueError(f"Nonfinite probe proposal: {case.name} {kind} RHS {rhs} horizon {h}")
             records = probe(case.A, b, x, jacobi_inverse(case.A) * b, candidate,
                             restarts=plan.restarts, tol=TOL, maxiter=LIMIT)
+        for record in records:
+            for field, value in record.items():
+                if isinstance(value, (float, np.floating)) and not math.isfinite(value):
+                    if plan.mode == "probe":
+                        raise ValueError(f"Nonfinite probe {field}: {case.name} {kind} RHS {rhs} horizon {h}")
+                    # The timing guard has already fallen back on a nonfinite
+                    # proposal. Preserve the trial with a blank diagnostic.
+                    record[field] = None
         rows.extend(dict(case=case.name, rhs_type=kind, rhs_index=rhs, horizon=h,
                          n=case.A.shape[0], nnz=case.A.nnz, **record) for record in records)
     return rows
 
 
-def checkpoint(folder, name, compute):
+def checkpoint(folder, name, compute, *, validate=None):
     """Store one complete block and its digest. An interrupted write can be retried."""
     path = folder / (name + ".json")
     if path.exists():
         result = json.loads(path.read_bytes())
         if result["sha256"] != digest(encoded(result["rows"])):
             raise ValueError(f"Corrupt block {name}. Move it aside and run again.")
+        if validate:
+            validate(result["rows"])
         return result["rows"], "resumed"
     rows = compute()
+    if validate:
+        validate(rows)
     atomic(path, encoded(dict(rows=rows, sha256=digest(encoded(rows)),
                               finished_utc=datetime.now(timezone.utc).isoformat())))
     return rows, "computed"
@@ -172,7 +206,11 @@ def time_tables(rows):
             groups[name, r["rhs_type"], r["horizon"]].append(r)
     output = []
     for (case, kind, h), trials in groups.items():
-        s = summarize(trials)
+        # summarize() also computes an unused per-system forward-error
+        # median. None is not orderable with floats, so supply NaN only in
+        # this transient diagnostic. Never impute missing times or errors.
+        s = summarize([t if t["relative_forward_error"] is not None
+                       else dict(t, relative_forward_error=math.nan) for t in trials])
         methods = s["methods"]
         w, j = methods["rgs_guarded"], methods["jacobi_warm"]
         p = s["paired_rgs_comparisons"]["jacobi_warm"]
@@ -197,12 +235,85 @@ def time_tables(rows):
     return output
 
 
+def _validate_grid(rows, plan, matrices, kinds, horizons):
+    """Check fresh blocks, resumed blocks and CSV exports against the same trial keys."""
+    timed = plan.mode == "timing"
+    expected = set(product(matrices, kinds, horizons, range(plan.rhs_count), plan.restarts,
+                           TIMED_METHODS if timed else PROBE_METHODS, range(plan.repeats) if timed else (None,)))
+    diagnostics = ("initial_residual", "relative_forward_error", "residual")
+    diagnostics += (("proposal_residual", "graph_ms", "inference_ms", "solver_ms", "total_ms")
+                    if timed else ("preconditioned_initial_residual", "residual_cosine"))
+    for r in rows:
+        key = (r["case"], r["rhs_type"], int(r["horizon"]), int(r["rhs_index"]), int(r["restart"]),
+               r["method"], int(r["repeat"]) if timed else r.get("repeat"))
+        if key not in expected:
+            raise ValueError(f"Duplicate or unexpected trial {key}")
+        expected.remove(key)
+        matrix = matrices[r["case"]]
+        if (int(r["n"]), int(r["nnz"])) != (matrix["order"], matrix["nnz"]):
+            raise ValueError(f"Matrix mismatch for trial {key}")
+        for field in diagnostics:
+            if r[field] in (None, ""):
+                if not timed and field != "residual_cosine":
+                    raise ValueError(f"Missing probe {field} for trial {key}")
+            elif not math.isfinite(float(r[field])):
+                raise ValueError(f"Nonfinite {field} for trial {key}")
+        residual = float(r["residual"]) if r["residual"] not in (None, "") else None
+        success = int(r["exit_code"]) == 0 and residual is not None and 0 <= residual <= TOL
+        if str(r["converged"]) != str(success) or not 0 <= int(r["iterations"]) <= LIMIT:
+            raise ValueError(f"Inconsistent solver outcome for trial {key}")
+        if timed:
+            if r["solver"] != ("cg" if matrix["spd"] else "gmres") or not float(r["total_ms"] or 0) > 0:
+                raise ValueError(f"Invalid solver or timing for trial {key}")
+            used = str(r["used_rgs"])
+            if used not in ("True", "False") or (
+                used == "True" and (r["method"] != "rgs_guarded" or r["proposal_residual"] in (None, ""))
+            ):
+                raise ValueError(f"Invalid guard decision for trial {key}")
+    if expected:
+        raise ValueError(f"Missing {len(expected)} trials, including {next(iter(expected))}")
+
+
+def verify_legacy_run(folder: Path) -> dict:
+    """Verify a completed v1 or v2 Colab export without regenerating inputs or running solvers."""
+    folder = Path(folder)
+    proof = json.loads((folder / "complete.json").read_bytes())
+    hashes = proof["sha256"]
+    common = {"settings.json", "matrices.json", "trials.csv"}
+    if not common <= hashes.keys():
+        raise ValueError("Incomplete Colab manifest")
+    for name, checksum in hashes.items():
+        if Path(name).name != name or not checksum or sha256_of(folder / name) != checksum:
+            raise ValueError(f"Invalid filename or checksum for {name}")
+    settings = json.loads((folder / "settings.json").read_bytes())
+    profile = settings["profile"]
+    plan = PLANS.get(profile)
+    if plan is None or settings["plan"] != json.loads(encoded(asdict(plan))):
+        raise ValueError("Unrecognized Colab profile or plan")
+    outputs = {"timing_summary.csv"} if plan.mode == "timing" else {"pairs.csv", "policies.csv"}
+    if set(hashes) != common | outputs:
+        raise ValueError("Unexpected or missing Colab outputs")
+    if (settings["guard"], settings["tolerance"], settings["maxiter"]) != (GUARD, TOL, LIMIT):
+        raise ValueError("Solver settings do not match the pilot extension")
+    if settings["checkpoint_sha256"] != sha256_of(CHECKPOINT) or not settings["checkpoint_sha256"]:
+        raise ValueError("Checkpoint mismatch")
+    matrices = json.loads((folder / "matrices.json").read_bytes())
+    if set(matrices) != set(EXPECTED_CASES[profile]):
+        raise ValueError("Matrix set does not match the profile")
+    with (folder / "trials.csv").open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    if len(rows) != proof["rows"]:
+        raise ValueError("Manifest row count mismatch")
+    _validate_grid(rows, plan, matrices, plan.rhs_types, plan.horizons)
+    return dict(profile=profile, mode=plan.mode, rows=len(rows), sha256=hashes)
+
+
 def run(args, device):
     plan = PLANS[args.profile]
     if device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA was requested but unavailable. Select a GPU runtime in Colab.")
     meta = dict(profile=args.profile, plan=asdict(plan), guard=GUARD, tolerance=TOL, maxiter=LIMIT,
-                code_base=ARCHIVE, bundle_sha256=args.bundle_sha256,
+                code_base=ARCHIVE, code_revision=code_revision(), bundle_sha256=args.bundle_sha256,
                 checkpoint_sha256=sha256_of(CHECKPOINT), environment=env_info(device, plan.mode == "timing"))
     run_id = digest(encoded(meta))[:12]
     folder = args.output / args.label / f"{args.profile}-{device}-{run_id}"
@@ -224,13 +335,16 @@ def run(args, device):
             offset = ix % len(hs)
             for h in hs[offset:] + hs[:offset]:
                 name = f"{case.name.replace('/', '_')}-{kind}-h{h}"
-                rows, status = checkpoint(blocks, name, lambda: collect(case, plan, kind, h, models[h]))
-                expected = 4 * plan.rhs_count * (plan.repeats or len(plan.restarts))
-                if len(rows) != expected or any((r["case"], r["rhs_type"], r["horizon"]) !=
-                                                (case.name, kind, h) for r in rows):
-                    raise ValueError(f"Unexpected data for {name}")
+                rows, status = checkpoint(
+                    blocks, name, lambda: collect(case, plan, kind, h, models[h]),
+                    validate=lambda block: _validate_grid(
+                        block, plan, {case.name: matrices[case.name]}, (kind,), (h,)),
+                )
                 all_rows.extend(rows)
                 print(f"{time.monotonic()-start:6.1f}s  {name}  {status}  ({len(all_rows)} rows)", flush=True)
+    if set(matrices) != set(EXPECTED_CASES[args.profile]):
+        raise ValueError("Matrix set does not match the profile")
+    _validate_grid(all_rows, plan, matrices, plan.rhs_types, plan.horizons)
     tables = {"trials": all_rows}
     if plan.mode == "timing":
         tables["timing_summary"] = time_tables(all_rows)
@@ -249,12 +363,20 @@ def run(args, device):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=PLANS, required=True)
+    task = parser.add_mutually_exclusive_group(required=True)
+    task.add_argument("--profile", choices=PLANS)
+    task.add_argument("--verify-only", type=Path, metavar="DIR",
+                      help="Verify a completed Colab export without launching any experiments.")
     parser.add_argument("--device", choices=("cpu", "cuda", "auto", "both"), default="auto")
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--label", default="study01")
-    parser.add_argument("--bundle-sha256", required=True)
+    parser.add_argument("--bundle-sha256")
     args = parser.parse_args()
+    if args.verify_only is not None:
+        print(json.dumps(verify_legacy_run(args.verify_only), indent=2))
+        raise SystemExit(0)
+    if args.output is None or args.bundle_sha256 is None:
+        parser.error("--profile also requires --output and --bundle-sha256")
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", args.label):
         parser.error("Use 1–48 letters, digits, hyphens or underscores in the run label.")
     if not re.fullmatch("[a-f0-9]{64}", args.bundle_sha256):
