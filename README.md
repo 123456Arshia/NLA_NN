@@ -81,7 +81,7 @@ and figures without rerunning the solvers. With pdfLaTeX installed,
 `python paper/build.py` rebuilds the manuscript from the archive.
 Run `python paper/build.py --help` for additional verified experiment inputs.
 
-[Training workflow](docs/training.md) · [Model](models/rgs.py) ·
+[Interrupted Colab runs](docs/recovery.md) · [Training workflow](docs/training.md) · [Model](models/rgs.py) ·
 [Checkpoint](models/rgs/best.pt) · [Matrix sources and checksums](docs/matrix_sources.json) ·
 [SuiteSparse collection](https://sparse.tamu.edu/about) ·
 [Davis and Hu (2011)](https://doi.org/10.1145/2049662.2049663)

@@ -24,7 +24,7 @@ def build(output, fetch):
         return subprocess.check_output(["git", *args], cwd=ROOT)
     revision = git("rev-parse", "HEAD").decode().strip()
     paths = ["bench_solvers.py", "curriculum.yaml", "dry_run.py", "requirements.txt",
-             "data", "models", "datasets", "eval", "tests", "train", "reports/cv_benchmark",
+             "data", "models", "datasets", "eval", "tests", "train", "scripts/recover_sequence.py", "reports/cv_benchmark",
              "reports/cv_benchmark_h4", "docs/matrix_sources.json", "docs/protocol.md",
              "docs/colab.md", "docs/cv_benchmark.md", "docs/technical_report.md",
              "docs/costplot.svg", "docs/timeplot.svg"]
