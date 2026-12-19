@@ -1,0 +1,161 @@
+{
+  "Bai/cdde2": {
+    "condition": 54.78707813383261,
+    "diagonal_max": 3.970703125,
+    "diagonal_min": 3.970703125,
+    "nnz": 4681,
+    "order": 961,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/Bai/cdde2.tar.gz",
+      "condition_method": "dense_svd",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/Bai/cdde2",
+      "matrix_sha256": "953990f0d70b78867f79af270f871116242f422d58ec9031d60216821e352b9d"
+    },
+    "spd": false
+  },
+  "HB/1138_bus": {
+    "condition": 8572645.5866932,
+    "diagonal_max": 20183.36,
+    "diagonal_min": 0.6581979,
+    "nnz": 4054,
+    "order": 1138,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/HB/1138_bus.tar.gz",
+      "condition_method": "dense_eigenvalues",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/HB/1138_bus",
+      "matrix_sha256": "91af071985d646ea6f0b478db765444a232a7dd79cab55b1c264b292137207ae"
+    },
+    "spd": true
+  },
+  "HB/bcsstk03": {
+    "condition": 6791333.051271511,
+    "diagonal_max": 171258001691.0,
+    "diagonal_min": 112445.943643,
+    "nnz": 640,
+    "order": 112,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/HB/bcsstk03.tar.gz",
+      "condition_method": "dense_eigenvalues",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/HB/bcsstk03",
+      "matrix_sha256": "131507c53b1edde7231b22c3b751b13243c011e2c75d06f0a5c07444e4771333"
+    },
+    "spd": true
+  },
+  "Rajat/rajat04": {
+    "condition": 163953327.82492027,
+    "diagonal_max": 18048.256989,
+    "diagonal_min": 0.0,
+    "nnz": 8725,
+    "order": 1041,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/Rajat/rajat04.tar.gz",
+      "condition_method": "dense_svd",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/Rajat/rajat04",
+      "matrix_sha256": "ab5a54bb8f0187d02628fc966ba9aaa1be0df55027420b16dc21f48b29c85a7f"
+    },
+    "spd": false
+  },
+  "advection_diffusion": {
+    "condition": 117.85588280101454,
+    "diagonal_max": 104.63000000000001,
+    "diagonal_min": 52.88000000000001,
+    "nnz": 2604,
+    "order": 540,
+    "provenance": {
+      "condition_method": "dense_svd",
+      "construction": "18x30 upwind grid, nu=0.02, v=(1.5,-0.75)",
+      "kind": "synthetic"
+    },
+    "spd": false
+  },
+  "anisotropic_poisson": {
+    "condition": 119.54302739335101,
+    "diagonal_max": 2.1,
+    "diagonal_min": 2.1,
+    "nnz": 1840,
+    "order": 384,
+    "provenance": {
+      "condition_method": "dense_eigenvalues",
+      "construction": "16x24 grid, y:x diffusion ratio 0.05",
+      "kind": "synthetic"
+    },
+    "spd": true
+  },
+  "saddle_point": {
+    "condition": 7.997902417870676,
+    "diagonal_max": 2.0,
+    "diagonal_min": 0.0,
+    "nnz": 958,
+    "order": 288,
+    "provenance": {
+      "condition_method": "dense_eigenvalues",
+      "construction": "192 primal variables, 96 pairwise difference constraints",
+      "kind": "synthetic"
+    },
+    "spd": false
+  },
+  "shifted_laplacian_kappa_10": {
+    "condition": 10.000000000000004,
+    "diagonal_max": 0.6009037917390013,
+    "diagonal_min": 0.227943901366447,
+    "nnz": 766,
+    "order": 256,
+    "provenance": {
+      "condition_method": "tridiagonal_eigenvalues",
+      "construction": "weighted path Laplacian plus diagonal shift, unit spectral norm",
+      "kind": "conditioning",
+      "seed": "42",
+      "shift": "0.5757698140591243"
+    },
+    "spd": true
+  },
+  "shifted_laplacian_kappa_100": {
+    "condition": 100.00000000000072,
+    "diagonal_max": 0.5609941709129016,
+    "diagonal_min": 0.15073829150309168,
+    "nnz": 766,
+    "order": 256,
+    "provenance": {
+      "condition_method": "tridiagonal_eigenvalues",
+      "construction": "weighted path Laplacian plus diagonal shift, unit spectral norm",
+      "kind": "conditioning",
+      "seed": "42",
+      "shift": "0.0523427103690113"
+    },
+    "spd": true
+  },
+  "shifted_laplacian_kappa_1000": {
+    "condition": 1000.0000000000074,
+    "diagonal_max": 0.5570032088302914,
+    "diagonal_min": 0.14301773051675615,
+    "nnz": 766,
+    "order": 256,
+    "provenance": {
+      "condition_method": "tridiagonal_eigenvalues",
+      "construction": "weighted path Laplacian plus diagonal shift, unit spectral norm",
+      "kind": "conditioning",
+      "seed": "42",
+      "shift": "0.005187115441974093"
+    },
+    "spd": true
+  },
+  "shifted_laplacian_kappa_10000": {
+    "condition": 10000.000000010315,
+    "diagonal_max": 0.5566041126220305,
+    "diagonal_min": 0.14224567441812258,
+    "nnz": 766,
+    "order": 256,
+    "provenance": {
+      "condition_method": "tridiagonal_eigenvalues",
+      "construction": "weighted path Laplacian plus diagonal shift, unit spectral norm",
+      "kind": "conditioning",
+      "seed": "42",
+      "shift": "0.0005182446571189238"
+    },
+    "spd": true
+  }
+}

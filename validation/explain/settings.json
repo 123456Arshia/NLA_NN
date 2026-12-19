@@ -1,0 +1,52 @@
+{
+  "bundle_sha256": "9e07769a13e7b5765bee70465715ccfd3b2c2cc95a669f13ea1160d49b62f913",
+  "checkpoint_sha256": "3703f0b4dbfac78bcdb37c177bb75f5799d5ee75676ce9d1c5f7e73f8a55c1dc",
+  "code_base": "d93844255e70c5abefb087bf58e49874581f365e",
+  "code_revision": "d93844255e70c5abefb087bf58e49874581f365e",
+  "environment": {
+    "colab": false,
+    "cpu": "arm",
+    "cuda": null,
+    "gpu": null,
+    "machine": "arm64",
+    "model_device": "cpu",
+    "numpy": "1.26.4",
+    "platform": "macOS-26.5.2-arm64-arm-64bit",
+    "precision": "float64",
+    "python": "3.11.5",
+    "scipy": "1.17.1",
+    "solver_device": "cpu",
+    "thread_environment": {
+      "MKL_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1"
+    },
+    "threads": 1,
+    "torch": "2.11.0"
+  },
+  "guard": 0.85,
+  "maxiter": 1500,
+  "plan": {
+    "horizons": [
+      4,
+      8,
+      12
+    ],
+    "mode": "probe",
+    "repeats": 0,
+    "restarts": [
+      20,
+      50,
+      100
+    ],
+    "rhs_count": 3,
+    "rhs_types": [
+      "gaussian"
+    ],
+    "seed": 42,
+    "warmups": 0
+  },
+  "profile": "explain",
+  "tolerance": 1e-08
+}

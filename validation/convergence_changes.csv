@@ -1,0 +1,14 @@
+profile,case,rhs_type,rhs_index,horizon,restart,method,repeat,colab_success,replay_success,colab_iterations,replay_iterations,colab_residual,replay_residual
+directions,Bai/cdde3,gaussian,8,8,20,oracle_matched,,False,True,1500,1491,1.8259202169692506e-08,9.97882020827749e-09
+directions,Bai/cdde3,sparse,0,4,20,rgs_raw,,False,True,1500,1494,1.5853397963984047e-08,9.736403322954897e-09
+directions,Bai/cdde3,sparse,1,12,20,jacobi_minres,,False,True,1500,1421,4.1037260055690235e-08,9.890450165702446e-09
+directions,Bai/cdde3,sparse,1,4,20,jacobi_minres,,False,True,1500,1421,4.1037260055690235e-08,9.890450165702446e-09
+directions,Bai/cdde3,sparse,1,8,20,jacobi_minres,,False,True,1500,1421,4.1037260055690235e-08,9.890450165702446e-09
+directions,Bai/cdde3,sparse,10,4,20,oracle_matched,,False,True,1500,1475,2.752740784904706e-08,9.992748434303549e-09
+directions,Bai/cdde3,sparse,10,8,20,oracle_matched,,False,True,1500,1326,1.5061209907856635e-08,9.32784218861601e-09
+directions,Bai/cdde3,sparse,3,12,20,oracle_matched,,True,False,1482,1500,9.679033664910607e-09,1.024742610954734e-08
+directions,Bai/cdde3,sparse,6,12,20,oracle_matched,,True,False,1366,1500,9.893307054123413e-09,1.2268270540190305e-08
+directions,Bai/cdde3,sparse,9,12,20,jacobi_warm,,True,False,1383,1500,9.840245601118477e-09,1.6657499271669097e-08
+directions,Bai/cdde3,sparse,9,12,20,oracle_matched,,True,False,1498,1500,9.497877878239384e-09,1.9294470124839483e-08
+directions,Bai/cdde3,sparse,9,4,20,jacobi_warm,,True,False,1383,1500,9.840245601118477e-09,1.6657499271669097e-08
+directions,Bai/cdde3,sparse,9,8,20,jacobi_warm,,True,False,1383,1500,9.840245601118477e-09,1.6657499271669097e-08

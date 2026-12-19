@@ -25,6 +25,8 @@ The solver accepted a prediction when its initial residual norm was at most 85% 
 - **Sensitivity to matrix choice.** Recomputing each median after excluding one solved matrix at a time left every ratio above 4.4. Removing all four related shifted Laplacians together gave medians from 4.07 to 11.58. [Exclusions and failed cases](docs/sensitivity.md)
 - **Residual direction.** A second experiment compared starting points with equal initial residual norms. On twelve Gaussian inputs for `Bai/cdde2`, the raw neural start took a median of 51 extra iterations at GMRES restart 50 and one extra iteration at restart 100. This control requires the known solution. [All 5,184 follow-up solves](reports/direction_pairs/)
 
+**Follow-up CPU check.** A [separate arm64 replay](validation/) reproduced the absence of runtime wins and the two headline restart medians. Convergence changed for 13 of 5,184 diagnostic solves, all on Bai/cdde3 at restart 20. The [paired differences](validation/convergence_changes.csv) include changes in both directions.
+
 These measurements describe a single frozen model, CPU implementation and matrix suite. The original training split is unavailable. The study does not establish how a retrained model, cached graph or accelerator would perform.
 
 ## Quick start

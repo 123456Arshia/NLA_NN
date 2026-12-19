@@ -48,6 +48,10 @@ The runner prints the results directory under `runs/fresh/`. Set `--output PATH`
 
 To validate a finished directory, pass its printed path to `python -m eval.colab_study --verify-only PATH`. This checks structure, hashes and outcomes. Fresh timings need not equal the archived numbers. Krylov iteration counts can also change with floating-point libraries, hardware or the handling of nearly converged cases.
 
+## Check the follow-up comparison
+
+The [arm64 validation](validation/) contains a separate run of the three full profiles. With the numerical dependencies installed, run `python -B validation/compare.py --check` to pair the saved trials with Colab and verify the convergence differences. This command runs no new solves.
+
 ## Recorded environments and provenance
 
 | Measurement | Original CPU | Colab CPU |

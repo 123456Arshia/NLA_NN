@@ -49,7 +49,7 @@ class ResearchArchiveTests(unittest.TestCase):
 
     def test_local_documentation_links(self):
         files = list(ROOT.glob("*.md"))
-        for folder in ("docs", "report", "reports/direction_pairs"):
+        for folder in ("docs", "report", "reports/direction_pairs", "validation"):
             files.extend((ROOT / folder).glob("*.md"))
         for path in files:
             for target in re.findall(r"\]\(([^)]+)\)", path.read_text(encoding="utf-8")):

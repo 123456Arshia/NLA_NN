@@ -15,3 +15,6 @@ reports/cv_benchmark*/*.json -text
 docs/paired_results.csv text eol=lf
 scripts/benchmark_view.html text eol=lf
 SHA256SUMS text eol=lf
+validation/**/*.csv -text whitespace=cr-at-eol
+validation/**/*.json -text
+validation/convergence_changes.csv text eol=lf

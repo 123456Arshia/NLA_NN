@@ -39,9 +39,7 @@ jobs:
       - name: Check solvers, archived trial grids and the fresh-run interface
         run: |
           python -m unittest discover -s tests -v
-          python -m eval.colab_study --verify-only reports/colab/replicate
-          python -m eval.colab_study --verify-only reports/colab/explain
-          python -m eval.colab_study --verify-only reports/direction_pairs
+          python -B validation/compare.py --check
           python rerun.py check --output "$RUNNER_TEMP/quick"
       - name: Run the offline synthetic benchmark
         run: |
