@@ -13,6 +13,19 @@ Each CPU run used the same 11 matrices, three manufactured right-hand sides (RHS
 
 CG or GMRES (restart 50) had a 1,500-iteration budget. Success required exit code zero and a final relative residual at most 10⁻⁸. Both compared methods failed on all three Rajat/rajat04 inputs. For the 30 joint successes we divided each system’s median guarded time by its median Jacobi time, then took the median of those ratios. Each decision counts once across five repeats.
 
+## How much time remains for the solver?
+
+Graph construction and inference run sequentially. Add these times **within each repeat**, take the median of the five sums, then divide by the median total Jacobi time for the same system. This gives a lower bound on the guarded time ratio because every repeat also pays for the guard, solve and verification.
+
+| CPU run | Steps | Minimum ratio | Median ratio | Prediction alone exceeded total Jacobi time |
+|---|---:|---:|---:|---:|
+| Pilot | 4 | 1.447× | 3.56× | 30/30 |
+| Pilot | 12 | 4.728× | 11.14× | 30/30 |
+| Colab | 4 | 0.833× | 3.85× | 28/30 |
+| Colab | 12 | 3.677× | 10.28× | 30/30 |
+
+Only two inputs left any time for the remaining work. On Colab at four steps, saddle-point RHS 1 used 99.0% of the baseline and fell back to Jacobi. RHS 2 used 83.3%, leaving 16.7% of the baseline for all remaining work at parity. That proposal saved one of 60 iterations. The median prediction cost was 92.10 ms and median total time rose from 110.55 to 167.88 ms. These are descriptive bounds for this implementation with graph construction charged on every input.
+
 ## Which iteration gains came from the network?
 
 The two CPU runs agreed on every guard decision and iteration comparison. The zero-start and warm-start baselines used the same Jacobi preconditioner.

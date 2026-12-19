@@ -39,6 +39,26 @@ class VerifyResultsTests(unittest.TestCase):
                          [(False, 47, 47), (True, 60, 61), (True, 25, 32)])
         self.assertEqual(audit.render(results, effect), (audit.ROOT / "docs/verified_results.md").read_text())
 
+    def test_prediction_cost_lower_bound(self):
+        # Adding separate medians would give 2 ms instead of 10 ms here.
+        trials = [dict(graph_ms=g, inference_ms=i) for g, i in [(9, 1), (1, 9), (1, 1)]]
+        self.assertEqual(audit.prediction_time(trials), 10)
+        results, _ = audit.audit()
+        expected = {("Pilot", 4): (30, 1.447, 3.56), ("Pilot", 12): (30, 4.728, 11.14),
+                    ("Colab", 4): (28, .833, 3.85), ("Colab", 12): (30, 3.677, 10.28)}
+        for key, stats in results.items():
+            self.assertEqual((stats["over_budget"], round(stats["min_overhead"], 3),
+                              round(stats["median_overhead"], 2)), expected[key])
+        grid = audit.read_grid(self.reports / "colab/replicate/trials.csv", self.matrices)
+        rows, _ = audit.timing(grid, 4)
+        best = rows["saddle_point", 2]
+        self.assertEqual([round(best[k], 2) for k in ("prediction_ms", "baseline_ms", "guarded_ms")],
+                         [92.10, 110.55, 167.88])
+        self.assertTrue(all(r["inference"] <= r["overhead"] <= r["ratio"] for r in rows.values()))
+        self.assertEqual({key: (round(r["overhead"] * 100, 1), r["accepted"], r["delta"])
+                          for key, r in rows.items() if r["solved"] and r["overhead"] < 1},
+                         {("saddle_point", 1): (99.0, False, 0), ("saddle_point", 2): (83.3, True, -1)})
+
     def test_duplicate_and_missing_repeats(self):
         with (self.reports / "cv_benchmark_h4/timings.csv").open(newline="") as stream:
             rows = list(csv.reader(stream))

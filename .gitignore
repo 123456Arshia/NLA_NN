@@ -44,4 +44,5 @@ venv/
 !/reports/direction_pairs/pairs.csv
 /runs/
 /paper/archive-only.pdf
+/paper/technical_report.pdf
 /nlann-*.zip

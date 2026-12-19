@@ -6,7 +6,7 @@ Choose a workflow based on the evidence you need. All commands start at the repo
 |---|---|---|
 | [Check the CPU results](#verify-the-evidence) | Checkout and Python 3.10+ | None |
 | [Explore all pairs](reports/benchmark.html) | Download the HTML and open it in a browser | None |
-| [Rebuild the review PDF](paper/README.md) | Scientific Python, pdfLaTeX, two private archives | None |
+| [Rebuild the review PDF](paper/README.md) | Python, pdfLaTeX, BibTeX and biblatex-nejm | None |
 | [Repeat the benchmark](docs/colab.md) | Colab CPU, study notebook and verified private bundle | New timing run |
 | [Develop another model](docs/training.md) | Training data, split manifests, PyTorch | Separate experiment |
 
@@ -18,9 +18,18 @@ python -m scripts.benchmark_view --check
 python -m eval.audit_pilot
 ```
 
-These commands require only the Python standard library. The first regenerates the [evidence note](docs/verified_results.md) in memory from the checkpoint digest, both pilots, the Colab replication and the 216-solve diagnostic. It fails on altered inputs or stale conclusions. The second validates the [paired direction extract](reports/direction_pairs/README.md), repeats the reductions and compares the committed SVG and standalone HTML to the rebuilt outputs. The last prints the archival audit as JSON with per-acceptance details and three baseline comparisons.
+These commands require only the Python standard library. The first regenerates the [evidence note](docs/verified_results.md) in memory from the checkpoint digest, both pilots, the Colab replication and the 216-solve diagnostic. It fails on altered inputs or stale conclusions. The second validates the [paired direction extract](reports/direction_pairs/README.md), checks the 120 timing comparisons and corresponding prediction costs and verifies the hashes of the exact plot inputs, rendering code, vector files and the rebuilt standalone HTML. The last prints the archival audit as JSON with per-acceptance details and three baseline comparisons.
 
-To intentionally rebuild generated files, omit `--check` from the first two commands and inspect the diff. Treat raw CSVs and original completion manifests as immutable. A checksum establishes byte identity with the recorded source. It cannot establish the independence of inputs or reconstruct missing training records.
+## Render the figures with Matplotlib
+
+To rebuild the [timing and diagnostic figures](scripts/benchmark_plots.py) and the interactive report, install Matplotlib 3.6 or newer using the project requirements. Run the following from the checkout.
+
+~~~sh
+python -m scripts.benchmark_view --export tmp/plots
+python paper/design_figure.py paper/figures/design.pdf
+~~~
+
+This writes the SVGs for the README and offline report, the manuscript’s vector PDFs and optional 600 dpi PNGs under the export directory. The original figures used Matplotlib 3.7.1 with DejaVu Sans. Renderers can encode identical observations in different bytes. The saved manifest binds the plotted values and source code to the reviewed files. Inspect new renders before committing them. To regenerate the evidence note, run `python scripts/verify_results.py`. Treat raw CSVs and original completion manifests as immutable. A checksum establishes byte identity with the recorded source. It cannot establish the independence of inputs or reconstruct missing training records.
 
 ## Read the paired data
 
@@ -59,11 +68,12 @@ The exact original packages are archived privately. A new archive built with `py
 
 ## Rebuild the paper
 
-Follow the [paper guide](paper/README.md) for the full edition. The ZIPs named `nlann-directions-frozen01-cpu.zip` and `nlann-sequence_dev-study01-cpu.zip` must match [the private archive register](docs/evidence.sha256). The PDF can be read directly [here](paper/manuscript.pdf). A smaller archival edition builds from the checkout alone after installing the Python dependencies and TeX.
+The [Cog manuscript](paper/manuscript.pdf) builds from the tracked tables, figures and references. The first command checks the saved inputs without TeX. The second compiles the article. The [paper guide](paper/README.md) covers the NEJM bibliography style, portable LaTeX source ZIP and optional raw-data verification against [the archive register](docs/evidence.sha256).
 
-```sh
-python paper/build.py --output paper/archive-only.pdf
-```
+~~~sh
+python -S paper/review.py --check
+python paper/review.py
+~~~
 
 ## Scope of the draft
 

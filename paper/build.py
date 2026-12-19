@@ -279,7 +279,7 @@ def main():
         parser.add_argument("--" + profile, type=Path,
                             action="append" if profile == "timing" else "store",
                             help="Completed " + profile + " profile directory")
-    parser.add_argument("--output", type=Path, default=HERE / "manuscript.pdf")
+    parser.add_argument("--output", type=Path, default=HERE / "technical_report.pdf")
     args = parser.parse_args()
     if args.replica and not args.run:
         parser.error("--replica needs --run")
@@ -296,8 +296,8 @@ def main():
             sequence_results(tmp, args.run.resolve(), args.replica.resolve() if args.replica else None)
         if args.ablation:
             ablation_results(tmp, args.ablation.resolve())
-        for part in ("manuscript.tex", "references.tex"):
-            copyfile(HERE / part, tmp / part)
+        copyfile(HERE / "technical_report.tex", tmp / "manuscript.tex")
+        copyfile(HERE / "references.tex", tmp / "references.tex")
         env = os.environ.copy()
         env.setdefault("SOURCE_DATE_EPOCH", "1797638400")
         for _ in range(3):

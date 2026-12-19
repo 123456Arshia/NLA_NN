@@ -3,7 +3,8 @@ message: "Cite the software revision used for your experiments. The accompanying
 type: software
 title: "NLA_NN: Neural warm starts for sparse linear systems"
 authors:
-  - name: "Arshia"
+  - family-names: "Taghavinejad"
+    given-names: "Arshia"
 repository-code: "https://github.com/123456Arshia/NLA_NN"
 keywords:
   - sparse linear systems

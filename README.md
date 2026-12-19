@@ -2,6 +2,8 @@
 
 **Can a learned initial guess reduce the time to a verified solution?** On 33 sparse systems, increasing inference from four to twelve recurrent steps raised acceptance from 1 to 5 predictions. Neither setting beat a Jacobi warm start on any of the 30 systems both methods solved. A second CPU run reproduced that result.
 
+**Interim report · Study incomplete.** The original CPU benchmark, replication and residual diagnostics are complete. Expanded timing and the independent evaluation of solution reuse are unfinished.
+
 [Read the paper](paper/manuscript.pdf) · [Check the results](docs/verified_results.md) · [Explore individual solves](reports/benchmark.html) · [Reproduce the study](REPRODUCING.md)
 
 ![Paired runtime ratios on two CPU runs at four and twelve steps. All 30 jointly solved systems in each comparison took longer with the guarded neural start.](docs/figures/cpu-time.svg)
@@ -11,11 +13,15 @@
 | 4 | 1/33 | 0/30 | 4.71× | 4.91× |
 | 12 | 5/33 | 0/30 | 12.27× | 11.26× |
 
-Each ratio is the median across paired systems after taking the median of five timings per method and system. Both methods exhausted the iteration budget on all three inputs for [Rajat/rajat04](https://sparse.tamu.edu/Rajat/rajat04). The two runs use the same systems and the same [frozen network](docs/model.md). The conclusions apply to those CPU implementations and workloads.
+The [Matplotlib figure](scripts/benchmark_plots.py) shows all three right-hand sides for each matrix. Circles and diamonds distinguish four and twelve steps. [Download the vector PDF](paper/figures/cpu-time.pdf).
+
+Each reported median summarizes the ratios across paired systems after taking the median of five timings per method and system. Both methods exhausted the iteration budget on all three inputs for [Rajat/rajat04](https://sparse.tamu.edu/Rajat/rajat04). The two runs use the same systems and the same [frozen network](docs/model.md). The conclusions apply to those CPU implementations and workloads.
 
 ## What explains the result?
 
-**Inference can cost more than the solve.** On the original CPU, inference alone took longer than the complete Jacobi baseline on all 30 paired systems at both settings. In Colab, this held on 28 of 30 pairs at four steps and all 30 at twelve. The measured policy also pays for graph construction and checking the guess.
+**Inference can cost more than the solve.** On the original CPU, inference alone took longer than the complete Jacobi baseline on all 30 paired systems at both settings. In Colab, this held on 28 of 30 pairs at four steps and all 30 at twelve. Even in the most favorable Colab case, constructing the graph and running the network consumed [83.3% of the baseline time](docs/verified_results.md#how-much-time-remains-for-the-solver). The solver then took 59 iterations instead of 60.
+
+![Graph construction and inference times divided by the complete Jacobi time. Only two four-step Colab cases were below parity.](docs/figures/prediction-cost.svg)
 
 **A smaller residual can take longer to resolve.** On two inputs for [Bai/cdde2](https://sparse.tamu.edu/Bai/cdde2), the accepted twelve-step prediction reduced the initial residual norm by about 16%. GMRES iterations went from 140 to 200 and from 170 to 195.
 

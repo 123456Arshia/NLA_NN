@@ -86,6 +86,11 @@ def read_grid(path, matrices, *, horizon=None, probe=False):
     return grid
 
 
+def prediction_time(repeats):
+    """Sum sequential phases before reducing repeats to preserve the time bound."""
+    return median(float(r["graph_ms"]) + float(r["inference_ms"]) for r in repeats)
+
+
 def timing(grid, steps):
     systems = {}
     for h, case, rhs, restart, method in grid:
@@ -107,12 +112,18 @@ def timing(grid, steps):
         systems[case, rhs] = dict(accepted=take, solved=ok, initial=initial, proposal=proposal,
             iterations=int(g["iterations"]), delta=int(g["iterations"])-int(j["iterations"]),
             vs_zero=int(g["iterations"])-int(z["iterations"]),
-            ratio=median(float(r["total_ms"]) for r in guarded.values()) / baseline,
+            baseline_ms=baseline, prediction_ms=prediction_time(guarded.values()),
+            guarded_ms=median(float(r["total_ms"]) for r in guarded.values()),
             inference=median(float(r["inference_ms"]) for r in guarded.values()) / baseline)
+        row = systems[case, rhs]
+        row.update(ratio=row["guarded_ms"] / baseline, overhead=row["prediction_ms"] / baseline)
     paired = [r for r in systems.values() if r["solved"]]
     wins = [r for r in paired if r["vs_zero"] < 0]
     return systems, dict(accepted=sum(r["accepted"] for r in systems.values()), total=len(systems),
         paired=len(paired), faster=sum(r["ratio"] < 1 for r in paired), ratio=median(r["ratio"] for r in paired),
+        over_budget=sum(r["overhead"] > 1 for r in paired),
+        median_overhead=median(r["overhead"] for r in paired),
+        min_overhead=min(r["overhead"] for r in paired),
         expensive=sum(r["inference"] > 1 for r in paired), wins=len(wins),
         fallbacks=sum(not r["accepted"] for r in wins), fewer=sum(r["delta"] < 0 for r in paired),
         more=sum(r["delta"] > 0 for r in paired), net=sum(r["delta"] for r in paired))
@@ -179,11 +190,13 @@ def audit(root=ROOT):
 
 
 def render(results, comparisons):
-    totals, effects, detail = [], [], []
+    totals, effects, detail, budgets = [], [], [], []
     for (source, h), r in sorted(results.items(), key=lambda item: (item[0][0] == "Colab", item[0][1])):
         n = r["paired"]
         totals.append(f"| {source} | {h} | {r['accepted']}/{r['total']} | {r['faster']}/{n} | "
                       f"{r['ratio']:.2f}× | {r['expensive']}/{n} |")
+        budgets.append(f"| {source} | {h} | {r['min_overhead']:.3f}× | "
+                       f"{r['median_overhead']:.2f}× | {r['over_budget']}/{n} |")
         if source == "Pilot":
             effects.append(f"| {h} | {r['wins']}/{n} | {r['fallbacks']}/{r['wins']} | "
                            f"{r['fewer']}/{n} | {r['more']}/{n} | {r['net']:+d} |")
@@ -201,6 +214,16 @@ The December 2026 benchmark evaluated [one checkpoint](../models/rgs/best.pt) fr
 Each CPU run used the same 11 matrices, three manufactured right-hand sides (RHS) per matrix, two horizons, four methods and five timing repeats, giving **1,320 trials on 33 systems**. The guard accepted a neural proposal when its initial relative residual was at most 85% of Jacobi’s. Rejections still paid for inference.
 
 CG or GMRES (restart 50) had a 1,500-iteration budget. Success required exit code zero and a final relative residual at most 10⁻⁸. Both compared methods failed on all three Rajat/rajat04 inputs. For the 30 joint successes we divided each system’s median guarded time by its median Jacobi time, then took the median of those ratios. Each decision counts once across five repeats.
+
+## How much time remains for the solver?
+
+Graph construction and inference run sequentially. Add these times **within each repeat**, take the median of the five sums, then divide by the median total Jacobi time for the same system. This gives a lower bound on the guarded time ratio because every repeat also pays for the guard, solve and verification.
+
+| CPU run | Steps | Minimum ratio | Median ratio | Prediction alone exceeded total Jacobi time |
+|---|---:|---:|---:|---:|
+{chr(10).join(budgets)}
+
+Only two inputs left any time for the remaining work. On Colab at four steps, saddle-point RHS 1 used 99.0% of the baseline and fell back to Jacobi. RHS 2 used 83.3%, leaving 16.7% of the baseline for all remaining work at parity. That proposal saved one of 60 iterations. The median prediction cost was 92.10 ms and median total time rose from 110.55 to 167.88 ms. These are descriptive bounds for this implementation with graph construction charged on every input.
 
 ## Which iteration gains came from the network?
 

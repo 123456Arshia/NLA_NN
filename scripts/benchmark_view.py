@@ -1,21 +1,23 @@
 """Build the GitHub figure and an offline, self-contained results explorer.
 
 Run from the repository root with python -m scripts.benchmark_view [--check].
-The Python standard library suffices. No inference or new timings take place.
+Checks use the standard library. Rendering uses Matplotlib and no new timings.
 """
 from __future__ import annotations
 
 import argparse
 import csv
+from collections import defaultdict
 from hashlib import sha256
-from html import escape
+from base64 import b64encode
 from itertools import product
 import json
-import math
 from pathlib import Path
+import xml.etree.ElementTree as xml
 from statistics import median
 
 from eval.audit_pilot import ROOT, RGS, check, collapse
+from scripts.verify_results import prediction_time
 
 
 def read_rows(path):
@@ -33,13 +35,20 @@ def timings():
         for source, rows in [("Archive", read_rows(folder / "timings.csv")),
                              ("Colab", [r for r in replicate if int(r["horizon"]) == steps])]:
             systems = collapse(rows, cases)
+            trials = defaultdict(list)
+            for r in rows:
+                if r["method"] == RGS:
+                    trials[r["case"], int(r["rhs_index"])].append(r)
             for (name, rhs), group in sorted(systems.items()):
                 n, j = group[RGS], group["jacobi_warm"]
                 paired = j["converged"] and n["converged"]
+                prediction = prediction_time(trials[name, rhs])
+                check(0 < prediction <= n["total_ms"], "Prediction must be included in guarded time")
                 records.append(dict(source=source, steps=steps, case=name, rhs=rhs,
                                     solver="CG" if cases[name]["spd"] else "GMRES",
                                     accepted=n["used_rgs"] == "True",
                                     quality=n["proposal"] / j["initial"],
+                                    overhead=prediction / j["total_ms"] if paired else None,
                                     jacobi=j["total_ms"], guarded=n["total_ms"],
                                     iterations=[j["iterations"], n["iterations"]],
                                     ratio=n["total_ms"] / j["total_ms"] if paired else None))
@@ -79,79 +88,55 @@ def diagnostic():
     return sorted(result, key=lambda r: (r["restart"], r["rhs"]))
 
 
-def figure(records):
-    """One x coordinate per paired system. Vertical offsets only separate marks."""
-    ink, muted = "#172e43", "#4a6176"
-    def xpos(ratio):
-        check(0.75 <= ratio <= 100, "Update the chart limits for new evidence")
-        return 212 + 322 * math.log10(ratio)
-    svg = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 416" width="1000" height="416" '
-        'role="img" aria-labelledby="name desc">',
-        '<title id="name">Total CPU time relative to a Jacobi warm start</title>',
-        '<desc id="desc">Each row shows 30 paired systems on a log scale. Every dot lies above parity. '
-        'Three systems failed for both methods in each run.</desc>',
-        '<rect x="0" y="0" width="1000" height="416" rx="14" fill="#f6f9fb"/>',
-        f'<g fill="{ink}" font-family="Arial, Helvetica, sans-serif">',
-    ]
+FIGURES = ROOT / "docs/figures"
+PLOTS = ("cpu-time", "prediction-cost", "gmres-20", "gmres-50", "gmres-100")
 
-    def label(x, y, text, size=17, color=ink, weight=400, anchor="start"):
-        svg.append(f'<text x="{x:.2f}" y="{y}" font-size="{size}" font-weight="{weight}" '
-                   f'text-anchor="{anchor}" fill="{color}">{escape(text)}</text>')
 
-    label(31, 40, "Total CPU time relative to a Jacobi warm start", 24, weight=700)
-    label(31, 68, "One dot per solved pair   ·   Five repeats per method   ·   Vertical bars mark the medians", 17, muted)
-    label(31, 109, "STEPS", 14, muted, 700)
-    label(106, 109, "RUN", 14, muted, 700)
-    label(967, 109, "MEDIAN", 14, muted, 700, "end")
-    for x in (1, 2, 5, 10, 20, 50, 100):
-        mark = xpos(x)
-        label(mark, 109, f"{x}×", 16, ink if x == 1 else muted, 700 if x == 1 else 400, "middle")
-        stroke = "#425e72" if x == 1 else "#d7e1e8"
-        svg.append(f'<path d="M{mark:.2f} 122V359" stroke="{stroke}" stroke-width="1.4"/>')
-    svg.append('<path d="M30 236H969" stroke="#cedae3"/>')
-    for i, (steps, source) in enumerate(product((4, 12), ("Archive", "Colab"))):
-        y = (150, 208, 271, 329)[i]
-        color = "#007c76" if steps == 4 else "#5c4eb1"
-        label(31, y + 6, str(steps), 21, color, 700)
-        label(106, y + 6, source)
-        sample = [r for r in records if r["steps"] == steps and r["source"] == source and r["ratio"]]
-        check(len(sample) == 30, "Unexpected paired sample")
-        mid = median(r["ratio"] for r in sample)
-        marks = []
-        for row in sorted(sample, key=lambda r: r["ratio"]):
-            x = xpos(row["ratio"])
-            offsets = sorted(range(-27, 28), key=abs)
-            dy = next((k for k in offsets if all(math.hypot(x-a, k-b) > 8.2 for a, b in marks)), None)
-            check(dy is not None, "Insufficient vertical room for all pairs")
-            marks.append((x, dy))
-            title = f'{row["case"]} · RHS {row["rhs"]} · {row["ratio"]:.3f}×'
-            svg.append(f'<circle cx="{x:.2f}" cy="{y+dy}" r="3.9" fill="{color}">'
-                       f'<title>{escape(title)}</title></circle>')
-        for stroke, w in (("#f6f9fb", 6), (ink, 3)):
-            svg.append(f'<path d="M{xpos(mid):.2f} {y-22}v44" stroke="{stroke}" stroke-width="{w}"/>')
-        label(967, y + 6, f"{mid:.2f}×", 21, color, 700, "end")
-    label(31, 391, "1× means equal time. Values to the right favor Jacobi. The horizontal axis is logarithmic.", 17, muted)
-    return "\n".join([*svg, "</g></svg>", ""])
+def verify_figure(svg):
+    root = xml.fromstring(svg)
+    for steps, source in product((4, 12), ("Archive", "Colab")):
+        group = root.find(f".//*[@id='pairs-{source}-{steps}']")
+        check(group is not None and len(group.findall(".//{*}use")) == 30,
+              f"Missing plotted observations for {source}, {steps} steps")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Fail if either committed view is stale")
+    parser.add_argument("--check", action="store_true", help="Audit saved vectors and HTML without Matplotlib")
+    parser.add_argument("--export", type=Path, help="Also write journal PDFs and 600 dpi PNGs")
     args = parser.parse_args()
+    if args.check and args.export:
+        parser.error("Use --export when rendering new figures")
     runs, directions = timings(), diagnostic()
-    chart = figure(runs)
     payload = json.dumps(dict(timings=runs, directions=directions), separators=(",", ":"), allow_nan=False)
+    if not args.check:
+        from scripts.benchmark_plots import build
+        build(runs, directions, FIGURES, explorer=True)
+        build(runs, directions, ROOT / "paper/figures", "pdf")
+        if args.export:
+            for ext in ("pdf", "png", "svg"):
+                build(runs, directions, args.export, ext)
+    # Backends and font libraries can serialize equivalent vectors differently.
+    # Verify the archived render against the exact input, plotting code and output hashes.
+    charts = {name: (FIGURES / f"{name}.svg").read_bytes() for name in PLOTS}
+    verify_figure(charts["cpu-time"])
+    verify_figure(charts["prediction-cost"])
+    sources = {"observations": payload.encode(),
+               "plot_code": Path(__file__).with_name("benchmark_plots.py").read_bytes(),
+               **{f"{k}.svg": v for k,v in charts.items()}}
+    for name in ("cpu-time", "prediction-cost", "gmres-restarts"):
+        sources[f"{name}.pdf"] = (ROOT / "paper/figures" / f"{name}.pdf").read_bytes()
+    hashes = json.dumps({k: sha256(v).hexdigest() for k,v in sources.items()}, indent=2, sort_keys=True)
     page = (ROOT / "scripts/benchmark_view.html").read_text(encoding="utf-8")
-    page = page.replace("<!--CHART-->", chart).replace("/*DATA*/null", payload.replace("<", r"\u003c"))
-    for name, content in [("docs/figures/cpu-time.svg", chart), ("reports/benchmark.html", page)]:
-        output = ROOT / name
+    page = page.replace("/*DATA*/null", payload.replace("<", r"\u003c"))
+    for name, contents in charts.items():
+        page = page.replace(f"@{name}@", "data:image/svg+xml;base64," + b64encode(contents).decode("ascii"))
+    for output, content in [(FIGURES / "manifest.json", hashes + "\n"), (ROOT / "reports/benchmark.html", page)]:
         if args.check:
-            check(output.read_text(encoding="utf-8") == content, f"Rebuild {name} with python -m scripts.benchmark_view")
+            check(output.read_text(encoding="utf-8") == content, f"Rebuild {output.name} with python -m scripts.benchmark_view")
         else:
-            output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(content, encoding="utf-8")
-        print(f"{'Verified' if args.check else 'Built'} {name}")
+        print(f"{'Verified' if args.check else 'Built'} {output.name}")
 
 
 if __name__ == "__main__":
