@@ -32,3 +32,13 @@ venv/
 !/reports/cv_benchmark_h4/timings.csv
 !/reports/cv_benchmark_h4/summary.json
 !/reports/cv_benchmark_h4/meta.json
+
+# Only completed studies and the offline viewer are tracked.
+!/reports/colab/
+!/reports/direction_pairs/
+!/reports/benchmark.html
+/runs/
+/report/*.aux
+/report/*.log
+/report/*.out
+/report/*.synctex.gz

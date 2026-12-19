@@ -6,6 +6,7 @@ Refined: best-of-K proposals (+ optional alpha jitter) + one-step line-search,
          gate at --fallback-ratio-refined.
 
 Outputs per-sample CSV and a summary JSON aggregating medians/usage rates by domain and kappa-bin.
+Iteration gains use jointly converged pairs. Times cover only the Krylov solve.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ import random
 import subprocess
 import sys
 from collections import defaultdict
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import torch
@@ -27,8 +28,13 @@ from scipy import sparse
 from scipy.io import mmread
 
 from data.graph_loader import GraphBatch, csr_to_graph
-from eval.eval_rgs import run_solver
-from models import RecurrentGraphSolver
+from eval.eval_rgs import load_local_model, run_solver
+
+
+def iteration_gain(reference, variant) -> Optional[int]:
+    if reference.converged and variant.converged:
+        return reference.iterations - variant.iterations
+    return None
 
 
 def main() -> None:
@@ -37,22 +43,7 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     records = read_manifest(args.manifest)
 
-    state = torch.load(args.checkpoint, map_location=device, weights_only=True)
-    sd = state["model"] if isinstance(state, dict) and "model" in state else state
-    if args.horizon is None:
-        args.horizon = int(sd["alpha"].numel())
-    hidden_dim_inf = int(sd.get("head.0.weight").shape[1]) if "head.0.weight" in sd else args.hidden_dim
-    msg_in = int(sd.get("msg_mlp.0.weight").shape[1]) if "msg_mlp.0.weight" in sd else (hidden_dim_inf + 2 + 3 + 3)
-    node_dim_inf = msg_in - (hidden_dim_inf + 2 + 3)
-    model = RecurrentGraphSolver(
-        node_dim=node_dim_inf,
-        edge_dim=3,
-        hidden_dim=hidden_dim_inf,
-        horizon=args.horizon,
-        use_gru=not args.no_gru,
-    ).to(device).double()
-    model.load_state_dict(sd)
-    model.eval()
+    model, node_dim_inf = load_local_model(args, device)
 
     rows: List[Dict] = []
     for record in records:
@@ -89,7 +80,7 @@ def main() -> None:
             with torch.no_grad():
                 alpha_scale = None
                 if args.alpha_jitter > 0:
-                    jitter = (1.0 + (2.0 * np.random.rand(model.horizon) - 1.0) * float(args.alpha_jitter))
+                    jitter = 1.0 + (2.0 * np.random.rand(model.alpha.numel()) - 1.0) * args.alpha_jitter
                     alpha_scale = torch.from_numpy(jitter).to(b_t).double()
                 x_tmp = model(graph, A, b_t, alpha_scale=alpha_scale)
             x_proposal = x_tmp.cpu().numpy() * rhs_scale
@@ -127,7 +118,7 @@ def main() -> None:
         rows.append(
             {
                 "path": record["path"],
-                "domain": record.get("domain"),
+                "domain": record.get("domain") or "unknown",
                 "kappa_bin": record.get("kappa_bin") or meta.get("kappa_bin") or kappa_bin(meta.get("kappa_est")),
                 "method": method,
                 # residuals
@@ -143,9 +134,13 @@ def main() -> None:
                 "iters_jacobi": base_jacobi.iterations,
                 "iters_plain": eval_plain.iterations,
                 "iters_refined": eval_ref.iterations,
-                "delta_iters_plain_vs_jacobi": base_jacobi.iterations - eval_plain.iterations,
-                "delta_iters_refined_vs_jacobi": base_jacobi.iterations - eval_ref.iterations,
-                "delta_iters_refined_vs_plain": eval_plain.iterations - eval_ref.iterations,
+                "converged_zero": base_zero.converged,
+                "converged_jacobi": base_jacobi.converged,
+                "converged_plain": eval_plain.converged,
+                "converged_refined": eval_ref.converged,
+                "delta_iters_plain_vs_jacobi": iteration_gain(base_jacobi, eval_plain),
+                "delta_iters_refined_vs_jacobi": iteration_gain(base_jacobi, eval_ref),
+                "delta_iters_refined_vs_plain": iteration_gain(eval_plain, eval_ref),
                 "ms_zero": base_zero.wall_ms,
                 "ms_jacobi": base_jacobi.wall_ms,
                 "ms_plain": eval_plain.wall_ms,
@@ -177,7 +172,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--proposals", type=int, default=2)
     p.add_argument("--alpha-jitter", type=float, default=0.1)
     p.add_argument("--enable-dropout", action="store_true")
-    p.add_argument("--refine-line-search", action="store_true", default=True)
+    p.add_argument("--refine-line-search", action=argparse.BooleanOptionalAction, default=True)
     # gates
     p.add_argument("--fallback-ratio-plain", type=float, default=0.90)
     p.add_argument("--fallback-ratio-refined", type=float, default=0.85)
@@ -261,29 +256,22 @@ def write_csv(rows: List[Dict], path: pathlib.Path) -> None:
 
 
 def aggregate(rows: List[Dict]) -> Dict:
-    # Aggregate medians and usage rates by domain and κ-bin
-    buckets: Dict[Tuple[str, str], Dict[str, List[float]]] = defaultdict(lambda: defaultdict(list))
-    usage_plain: Dict[Tuple[str, str], List[bool]] = defaultdict(list)
-    usage_ref: Dict[Tuple[str, str], List[bool]] = defaultdict(list)
+    buckets: Dict[Tuple[str, str], List[Dict]] = defaultdict(list)
     for row in rows:
         key = (row.get("domain", "unknown"), row.get("kappa_bin", "unknown"))
-        buckets[key]["delta_plain"].append(row["delta_iters_plain_vs_jacobi"])
-        buckets[key]["delta_ref"].append(row["delta_iters_refined_vs_jacobi"])
-        buckets[key]["delta_ref_vs_plain"].append(row["delta_iters_refined_vs_plain"])
-        usage_plain[key].append(bool(row.get("used_plain", False)))
-        usage_ref[key].append(bool(row.get("used_refined", False)))
+        buckets[key].append(row)
 
     summary = {}
-    for (domain, kbin), metrics in buckets.items():
-        up = usage_plain[(domain, kbin)]
-        ur = usage_ref[(domain, kbin)]
-        summary.setdefault(domain, {})[kbin] = {
-            "median_delta_iters_plain_vs_jacobi": float(np.median(metrics["delta_plain"])) if metrics["delta_plain"] else float("nan"),
-            "median_delta_iters_refined_vs_jacobi": float(np.median(metrics["delta_ref"])) if metrics["delta_ref"] else float("nan"),
-            "median_delta_iters_refined_vs_plain": float(np.median(metrics["delta_ref_vs_plain"])) if metrics["delta_ref_vs_plain"] else float("nan"),
-            "usage_rate_plain": float(sum(up) / len(up)) if up else float("nan"),
-            "usage_rate_refined": float(sum(ur) / len(ur)) if ur else float("nan"),
-        }
+    for (domain, kbin), group in buckets.items():
+        metrics = {"n": len(group)}
+        for pair in ("plain_vs_jacobi", "refined_vs_jacobi", "refined_vs_plain"):
+            name = f"delta_iters_{pair}"
+            gains = [row[name] for row in group if row[name] is not None]
+            metrics[f"n_paired_{pair}"] = len(gains)
+            metrics[f"median_{name}"] = float(np.median(gains)) if gains else None
+        for variant in ("plain", "refined"):
+            metrics[f"usage_rate_{variant}"] = sum(row[f"used_{variant}"] for row in group) / len(group)
+        summary.setdefault(domain, {})[kbin] = metrics
     return summary
 
 
@@ -316,6 +304,7 @@ def write_meta(path: pathlib.Path, args: argparse.Namespace, summary_path: pathl
         "manifest": str(args.manifest),
         "manifest_sha256": sha256_of(args.manifest),
         "checkpoint": str(args.checkpoint),
+        "checkpoint_sha256": sha256_of(args.checkpoint),
         "horizon": args.horizon,
         "hidden_dim": args.hidden_dim,
         "edge_mode": args.edge_mode,

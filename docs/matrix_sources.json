@@ -1,0 +1,85 @@
+{
+  "Bai/cdde1": {
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde1",
+    "matrix_sha256": "4b1dd267df04210befb61234d6f1a38c3ac89dff3c040e4192e38b20cf0f9c0c",
+    "studies": [
+      "expanded"
+    ]
+  },
+  "Bai/cdde2": {
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde2",
+    "matrix_sha256": "953990f0d70b78867f79af270f871116242f422d58ec9031d60216821e352b9d",
+    "studies": [
+      "timing",
+      "diagnostic",
+      "expanded"
+    ]
+  },
+  "Bai/cdde3": {
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde3",
+    "matrix_sha256": "d98f4cb1963e35f265b72ab79165977c39119f2912382eb7288a14edc697f2d1",
+    "studies": [
+      "expanded"
+    ]
+  },
+  "Bai/cdde4": {
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde4",
+    "matrix_sha256": "87d2bf147ac30a2f954680cbe0f5e304e1974e1c4aa87bde883e920887368367",
+    "studies": [
+      "expanded"
+    ]
+  },
+  "Bai/cdde5": {
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde5",
+    "matrix_sha256": "d78cdbb8c1842689f06000112948162c78d9ccda81bfcd8c34e42f3a653fb78b",
+    "studies": [
+      "expanded"
+    ]
+  },
+  "Bai/cdde6": {
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde6",
+    "matrix_sha256": "003a119db29095804fbf8a04e30a0e7ff9b85fbe10c38dcb9df123e76cf0d516",
+    "studies": [
+      "expanded"
+    ]
+  },
+  "HB/1138_bus": {
+    "order": 1138,
+    "nnz": 4054,
+    "url": "https://sparse.tamu.edu/HB/1138_bus",
+    "matrix_sha256": "91af071985d646ea6f0b478db765444a232a7dd79cab55b1c264b292137207ae",
+    "studies": [
+      "timing"
+    ]
+  },
+  "HB/bcsstk03": {
+    "order": 112,
+    "nnz": 640,
+    "url": "https://sparse.tamu.edu/HB/bcsstk03",
+    "matrix_sha256": "131507c53b1edde7231b22c3b751b13243c011e2c75d06f0a5c07444e4771333",
+    "studies": [
+      "timing"
+    ]
+  },
+  "Rajat/rajat04": {
+    "order": 1041,
+    "nnz": 8725,
+    "url": "https://sparse.tamu.edu/Rajat/rajat04",
+    "matrix_sha256": "ab5a54bb8f0187d02628fc966ba9aaa1be0df55027420b16dc21f48b29c85a7f",
+    "studies": [
+      "timing"
+    ]
+  }
+}

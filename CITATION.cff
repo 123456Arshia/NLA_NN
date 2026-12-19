@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "Please cite the technical report when using this study and its benchmark data."
+title: "Neural Warm Starts for Sparse Linear Systems"
+type: software
+authors:
+  - given-names: Arshia
+    family-names: Taghavinejad
+keywords:
+  - sparse linear systems
+  - recurrent graph neural networks
+  - GMRES
+  - conjugate gradient
+  - warm starts
+preferred-citation:
+  type: report
+  title: "When Neural Warm Starts Fail to Accelerate Sparse Linear Solvers"
+  authors:
+    - given-names: Arshia
+      family-names: Taghavinejad
+  year: 2026
+  month: 12
+  institution:
+    name: Independent research

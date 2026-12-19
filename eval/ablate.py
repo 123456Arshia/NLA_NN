@@ -18,7 +18,7 @@ import shlex
 import subprocess
 import sys
 import time
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 
 def parse_args() -> argparse.Namespace:
@@ -39,6 +39,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--hidden-dim", type=int, default=128)
+    parser.add_argument("--horizon", type=int, default=8, help="Unroll steps when the grid omits T.")
     parser.add_argument("--seed", type=int, default=12345, help="Seed forwarded to training/evaluation runs.")
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
@@ -103,7 +104,8 @@ def build_train_cmd(
     horizon = int(combo.get("T", args.horizon))
     cmd: List[str] = [
         sys.executable,
-        "train/train_rgs.py",
+        "-m",
+        "train.train_rgs",
         "--dataset-root",
         str(args.dataset_root),
         "--epochs",
@@ -165,7 +167,8 @@ def build_eval_cmd(
     edge_mode = str(combo.get("edges", "dir"))
     cmd: List[str] = [
         sys.executable,
-        "eval/eval_rgs.py",
+        "-m",
+        "eval.eval_rgs",
         "--manifest",
         str(args.test_manifest),
         "--dataset-root",
@@ -292,10 +295,15 @@ def main() -> None:
     runs: List[Dict[str, str]] = []
     for combo in combos_raw:
         combo = cast_combo_values(combo)
+        combo.setdefault("T", args.horizon)
+        if combo["T"] < 1:
+            raise ValueError("Ablation horizon must be positive.")
         ident = config_id(combo)
-        run_dir = ensure_dir(args.work_dir / ident)
+        run_dir = args.work_dir / ident
         checkpoint_path = run_dir / "best.pt"
-        eval_dir = ensure_dir(run_dir / "eval")
+        eval_dir = run_dir / "eval"
+        if not args.dry_run:
+            ensure_dir(eval_dir)
         train_cmd = build_train_cmd(args, combo, run_dir, checkpoint_path)
         eval_cmd = build_eval_cmd(args, combo, checkpoint_path, eval_dir)
 
@@ -305,10 +313,9 @@ def main() -> None:
             train_time = 0.0
             print(f"[skip] Training skipped for {ident}; checkpoint exists.")
 
+        eval_time = run_subprocess(eval_cmd, args.dry_run)
         if args.dry_run:
             continue
-
-        eval_time = run_subprocess(eval_cmd, False)
         summary_path = eval_dir / "summary.json"
         summary = read_summary(summary_path)
         for domain, bins in summary.items():
@@ -317,6 +324,9 @@ def main() -> None:
                     "config": ident,
                     "domain": domain,
                     "kappa_bin": kappa_bin,
+                    "n": metrics.get("n"),
+                    "n_paired_zero": metrics.get("n_paired_zero"),
+                    "n_paired_jacobi": metrics.get("n_paired_jacobi"),
                     "median_delta_iters_vs_zero": metrics.get("median_delta_iters_vs_zero"),
                     "median_delta_iters_vs_jacobi": metrics.get("median_delta_iters_vs_jacobi"),
                     "median_rgs_residual": metrics.get("median_rgs_residual"),
@@ -327,8 +337,8 @@ def main() -> None:
                 row.update(combo)
                 runs.append(row)
 
-    aggregate_results(args.report, runs)
     if not args.dry_run:
+        aggregate_results(args.report, runs)
         ensure_dir(args.report.parent)
         write_meta_report(args.report.parent / "meta.json", args, len(runs))
         write_env_snapshot(args.report.parent / "env.txt")

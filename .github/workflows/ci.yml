@@ -13,6 +13,8 @@ jobs:
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
+      VECLIB_MAXIMUM_THREADS: "1"
+      MPLBACKEND: Agg
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -21,6 +23,12 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+      - name: Recompute the archived results and check the report
+        run: |
+          python -I -B -S verify.py
+          python -I -B -S scripts/sensitivity.py --check
+          python -I -B -S scripts/report_tables.py --check
+          python -B -S -m scripts.benchmark_view --check
       - name: Install CPU dependencies
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.2'
@@ -28,6 +36,13 @@ jobs:
           python -m pip check
       - name: Compile Python sources
         run: python -m compileall -q bench_solvers.py dry_run.py data datasets eval models scripts train
+      - name: Check solvers, archived trial grids and the fresh-run interface
+        run: |
+          python -m unittest discover -s tests -v
+          python -m eval.colab_study --verify-only reports/colab/replicate
+          python -m eval.colab_study --verify-only reports/colab/explain
+          python -m eval.colab_study --verify-only reports/direction_pairs
+          python rerun.py check --output "$RUNNER_TEMP/quick"
       - name: Run the offline synthetic benchmark
         run: |
           python -m eval.run_experiments \

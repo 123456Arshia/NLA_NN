@@ -1,0 +1,92 @@
+{
+  "Bai/cdde1": {
+    "condition": 2406.4223101684042,
+    "diagonal_max": 3.970703125,
+    "diagonal_min": 3.970703125,
+    "nnz": 4681,
+    "order": 961,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/Bai/cdde1.tar.gz",
+      "condition_method": "dense_svd",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/Bai/cdde1",
+      "matrix_sha256": "4b1dd267df04210befb61234d6f1a38c3ac89dff3c040e4192e38b20cf0f9c0c"
+    },
+    "spd": false
+  },
+  "Bai/cdde2": {
+    "condition": 54.78707813383271,
+    "diagonal_max": 3.970703125,
+    "diagonal_min": 3.970703125,
+    "nnz": 4681,
+    "order": 961,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/Bai/cdde2.tar.gz",
+      "condition_method": "dense_svd",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/Bai/cdde2",
+      "matrix_sha256": "953990f0d70b78867f79af270f871116242f422d58ec9031d60216821e352b9d"
+    },
+    "spd": false
+  },
+  "Bai/cdde3": {
+    "condition": 4407.920255850414,
+    "diagonal_max": 3.921875,
+    "diagonal_min": 3.921875,
+    "nnz": 4681,
+    "order": 961,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/Bai/cdde3.tar.gz",
+      "condition_method": "dense_svd",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/Bai/cdde3",
+      "matrix_sha256": "d98f4cb1963e35f265b72ab79165977c39119f2912382eb7288a14edc697f2d1"
+    },
+    "spd": false
+  },
+  "Bai/cdde4": {
+    "condition": 68.21841903296125,
+    "diagonal_max": 3.921875,
+    "diagonal_min": 3.921875,
+    "nnz": 4681,
+    "order": 961,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/Bai/cdde4.tar.gz",
+      "condition_method": "dense_svd",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/Bai/cdde4",
+      "matrix_sha256": "87d2bf147ac30a2f954680cbe0f5e304e1974e1c4aa87bde883e920887368367"
+    },
+    "spd": false
+  },
+  "Bai/cdde5": {
+    "condition": 16495.07800718046,
+    "diagonal_max": 3.755859375,
+    "diagonal_min": 3.755859375,
+    "nnz": 4681,
+    "order": 961,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/Bai/cdde5.tar.gz",
+      "condition_method": "dense_svd",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/Bai/cdde5",
+      "matrix_sha256": "d78cdbb8c1842689f06000112948162c78d9ccda81bfcd8c34e42f3a653fb78b"
+    },
+    "spd": false
+  },
+  "Bai/cdde6": {
+    "condition": 177.0822250710408,
+    "diagonal_max": 3.755859375,
+    "diagonal_min": 3.755859375,
+    "nnz": 4681,
+    "order": 961,
+    "provenance": {
+      "archive_url": "https://sparse.tamu.edu/MM/Bai/cdde6.tar.gz",
+      "condition_method": "dense_svd",
+      "kind": "suitesparse",
+      "matrix_page": "https://sparse.tamu.edu/Bai/cdde6",
+      "matrix_sha256": "003a119db29095804fbf8a04e30a0e7ff9b85fbe10c38dcb9df123e76cf0d516"
+    },
+    "spd": false
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "rows": 5184,
+  "sha256": {
+    "matrices.json": "82cf58def60cdc83d85b68e4f5210ce51617293fd28b39bb17cfaba3f12c2a97",
+    "pairs.csv": "ee33cee3cea505bf23b68b243fa9c173d3b1b814ec25e043ff9e41cb5d9761ca",
+    "policies.csv": "2edc80787e73bb970d2444f12878fce8a20d1c2c79bc35ff1e4035c350f447d6",
+    "settings.json": "5008ebbda62d74f6399ee6f938fef97acc59e7019288fc46cdb4f23cfae54bee",
+    "trials.csv": "1ccdb3a50e3068bd512d3ca14658b8f6f4782f14f36c290e9def1ebea9e44aad"
+  }
+}

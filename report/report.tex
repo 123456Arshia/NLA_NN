@@ -1,0 +1,309 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[hmargin=24mm,top=24mm,bottom=24mm,headheight=14pt,headsep=18pt,footskip=32pt]{geometry}
+\usepackage{amsmath}
+\usepackage{newpxtext,newpxmath}
+
+\usepackage{graphicx,tabularx,booktabs,xcolor,fancyhdr,microtype}
+\usepackage{hyperref}
+\definecolor{navy}{HTML}{122E46}
+\definecolor{teal}{HTML}{006C69}
+\definecolor{muted}{HTML}{42586B}
+\definecolor{rulegray}{HTML}{9EAEB5}
+\hypersetup{pdftitle={When Neural Warm Starts Fail to Accelerate Sparse Linear Solvers},
+pdfauthor={Arshia Taghavinejad},pdfsubject={Independent technical report on two CPU benchmarks and residual direction in GMRES},
+colorlinks=true,urlcolor=teal,citecolor=teal,linkcolor=navy,bookmarksnumbered=true}
+\input{glyphtounicode}
+\pdfgentounicode=1
+% Omit the path-dependent trailer ID for repeatable pdfTeX builds.
+\pdftrailerid{}
+\graphicspath{{figures/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{1.5em}
+\setlength{\abovedisplayskip}{6pt}
+\setlength{\belowdisplayskip}{6pt}
+\linespread{1.025}
+\raggedbottom
+\pagestyle{fancy}
+\fancyhf{}
+\newcommand{\meta}[1]{{\sffamily\fontsize{9}{11}\selectfont\color{muted}#1}}
+\fancyhead[L]{\meta{\textbf{NEURAL WARM STARTS}\quad Sparse linear systems}}
+\fancyhead[R]{\meta{Arshia Taghavinejad}}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[L]{\meta{Technical report\enspace\textperiodcentered\enspace December 2026}}
+\fancyfoot[R]{\meta{\textbf{\thepage}}}
+\fancypagestyle{opening}{\fancyhead[L]{}\fancyhead[R]{}}
+\newcommand{\ruler}{{\color{rulegray}\hrule height 0.55pt}}
+\newcommand{\heading}[2]{\clearpage\pdfbookmark[1]{#2}{sec#1}%
+{\sffamily\bfseries\fontsize{18}{22}\selectfont\color{navy}{\color{teal}#1}\hspace{0.65em}#2\par}\vspace{3pt}\ruler\vspace{5pt}}
+\newcommand{\subhead}[1]{\par\addvspace{9pt}{\sffamily\bfseries\color{navy}\fontsize{12.5}{15}\selectfont #1\par}\nobreak\vspace{-2pt}}
+\newcommand{\fig}[4]{\par\addvspace{8pt}\noindent\makebox[\linewidth]{\includegraphics[width=#1\linewidth]{#2.pdf}}\par\nobreak
+{\sffamily\color{muted}\fontsize{9.3}{11.8}\selectfont\textbf{\color{teal}Figure #3.}\enspace #4\par}\addvspace{6pt}}
+\newcommand{\tab}[3]{\par\addvspace{8pt}{\sffamily\fontsize{9.4}{11.8}\selectfont\color{muted}%
+\textbf{\color{teal}Table #1.}\enspace #2\par}\nobreak\vspace{-3pt}
+{\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.16}\input{tables/#3.tex}\par}\addvspace{4pt}}
+\newcommand{\cdde}{\textsf{Bai/cdde2}}
+\newcommand{\norm}[1]{\lVert#1\rVert_2}
+\newcommand{\markref}[1]{\textcolor{teal}{\hyperlink{bib#1}{[#1]}}}
+\newcommand{\bibrow}[2]{\par\hypertarget{bib#1}{}\hangindent=2.35em\hangafter=1\noindent\makebox[2.35em][l]{\textbf{\textcolor{teal}{[#1]}}}#2\par}
+\begin{document}
+\thispagestyle{opening}
+\pdfbookmark[1]{Overview}{overview}
+{\sffamily\bfseries\small\color{teal}INDEPENDENT TECHNICAL REPORT\hfill 19 DECEMBER 2026\par}
+\vspace{4pt}\ruler\vspace{12pt}
+{\fontsize{25}{28.7}\selectfont\bfseries\color{navy}When Neural Warm Starts Fail to\\Accelerate Sparse Linear Solvers\par}
+\vspace{4pt}
+{\large\bfseries Arshia Taghavinejad\par}
+{\sffamily\small\color{muted}Independent researcher\quad\textperiodcentered\quad Numerical linear algebra and machine learning\par}
+\subhead{Abstract}
+A learned starting point can reduce a linear system's initial residual and still increase the
+time needed to solve it. This study compares a recurrent graph neural network with a
+Jacobi starting point on 33 sparse systems. Each of two CPU runs used the same trained
+weights and 1,320 timed trials. Increasing inference from four to twelve steps raised the number
+of accepted predictions from one to five out of 33. Neither setting saved time on any of the 30 systems
+both methods solved in either run. The median ratio to a Jacobi start rose from \(4.71\times\) to
+\(12.27\times\) in the original run and from \(4.91\times\) to \(11.26\times\) in the replication.
+
+In the original run, inference alone exceeded the entire baseline solve time on every jointly
+solved system. On two \cdde{} inputs, accepted guesses cut the residual norm by about
+16\% but added 60 and 25 GMRES iterations. On twelve fresh inputs for that matrix, the median excess
+over a control with the same initial residual norm fell from 51 iterations to one when the
+restart length increased from 50 to 100.
+
+\subhead{Research questions}
+Can the network save enough solver work to repay its own cost? If a smaller residual leads
+to more iterations, how much does the direction of that residual matter? The timing experiment
+and the numerical diagnostic address these questions separately.
+\fig{0.85}{design}{1}{The timing experiment includes the cost of rejected guesses. The diagnostic forces each start and compares iteration counts at matched residual magnitudes. Both use one frozen network.}
+
+\heading{1}{How the benchmark works}
+\subhead{The comparison}
+For \(Ax=b\), a warm start supplies an initial guess \(x_0\) to an iterative solver. Conjugate
+gradient (CG) and the generalised minimal residual method (GMRES) build search spaces
+from the residual \(b-Ax_0\)~\markref{1}\,\markref{2}. Eshaghi et al.\ reported time savings
+using neural operators to initialise Krylov solvers for partial differential equations~\markref{3}.
+Vigot and Cuenot used a recurrent graph network to refine a previous solution for flexible
+GMRES~\markref{4}. Here each solve starts with just \(A\) and \(b\). Can one frozen model improve
+on a cheap diagonal guess once the comparison includes prediction time?
+
+\subhead{Prediction and fallback}
+The PyTorch model represents unknowns as nodes and nonzero matrix entries as directed
+edges. Starting from zero, it solves approximately for \(b/\norm{b}\). At each step a gated
+recurrent unit of width 128 combines incoming messages, node features and the current
+residual. A learned correction updates the estimate. After four or twelve steps, the model
+rescales it by \(\norm{b}\). Both settings use the same 169,741 parameters.
+
+Let \(M\) be the inverse of the diagonal of \(A\) after replacing zero entries with ones.
+The Jacobi starting point is \(x_J=Mb\). Write \(\rho(x)=\norm{b-Ax}/\norm{b}\).
+The acceptance rule, or guard, requires the neural prediction \(x_N\) to reduce this residual
+by at least 15\% compared with \(x_J\).
+\begin{equation}
+x_0=\begin{cases}
+x_N & \text{if }\rho(x_N)\text{ is finite and }\rho(x_N)\leq0.85\,\rho(x_J),\\
+x_J & \text{otherwise.}
+\end{cases}
+\end{equation}
+Both starts use \(M\) as the preconditioner. Two further controls start from zero, one with
+\(M\) and one without. Rejected predictions still incur the cost of constructing the graph,
+running the network and evaluating the acceptance rule.
+
+\subhead{Test systems}
+For each of 11 matrices, three standard Gaussian solution vectors \(x_*\) generated the
+right-hand sides \(b=Ax_*\) with seed 42. Matrices of the same size shared draws. Four
+matrices came from the SuiteSparse Matrix Collection~\markref{5}\,\markref{6}.
+\par{\small\renewcommand{\arraystretch}{1.14}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrl@{}}
+\toprule
+Matrix group & Matrices & Order & Solver \\ \midrule
+Anisotropic Poisson & 1 & 384 & CG \\
+Advection--diffusion and saddle point & 2 & 540, 288 & GMRES \\
+Shifted path Laplacians (\(\kappa_2=10\) to \(10^4\)) & 4 & 256 & CG \\
+\textsf{HB/bcsstk03} and \textsf{HB/1138\_bus} & 2 & 112, 1,138 & CG \\
+\cdde{} and \textsf{Rajat/rajat04} & 2 & 961, 1,041 & GMRES \\
+\bottomrule
+\end{tabular*}\par}
+CG handled symmetric positive-definite systems. GMRES restarted every 50 inner iterations.
+The SciPy implementation limited both solvers to 1,500 iterations~\markref{7}. Success required
+a zero exit code and a fresh check of \(\rho(x)\leq10^{-8}\) on the original system.
+
+\heading{2}{Time to a verified solution}
+Each CPU run covered \(33\times 2\times 4\times 5=1{,}320\) timed trials, crossing systems,
+inference depths, starting methods and repeats. After one warm-up per method, the order
+rotated across five repeats. Timing began with a loaded matrix and right-hand side and
+included setup, prediction, the acceptance check, solution and residual verification. Reading
+matrices, loading weights and computing forward error were outside the timer.
+
+For system \(i\) and inference depth \(h\), the paired time ratio is
+\begin{equation}
+ R_{ih}=\frac{\operatorname{median}_{j=1,\ldots,5} T^{\mathrm{guarded}}_{ihj}}
+                  {\operatorname{median}_{j=1,\ldots,5} T^{\mathrm{Jacobi}}_{ihj}}.
+\end{equation}
+Ratios below one indicate a saving. Both methods exhausted the budget on all three
+\textsf{Rajat/rajat04} inputs. These failures remain in the acceptance counts. Time ratios
+use the 30 joint successes, with each system weighted equally.
+
+\tab{1}{End-to-end cost. Each system contributes one acceptance decision. The faster column counts ratios below one.
+The median and quartiles describe paired ratios. The final column compares inference alone with
+the full solve from a Jacobi start.}{cpu}
+\fig{0.91}{cpu-time}{2}{Runtime by matrix on a logarithmic scale. Each symbol compares one pair
+of medians. The three right-hand sides run from top to bottom within a matrix and step count.
+The vertical dashed line marks equal time.}
+
+Removing all four shifted paths left 18 pairs. At four and twelve steps, the medians fell
+to \(4.63\times\) and \(11.58\times\) in the original run and \(4.07\times\) and \(9.86\times\) on Colab.
+Omitting one matrix at a time left each median above \(4.4\times\).
+
+\heading{3}{Where the time went}
+\subhead{Prediction cost before the first solver iteration}
+In the original run, network inference alone took longer than the entire Jacobi baseline
+on every jointly solved system, even at four steps. To measure the cost of producing a
+guess, the analysis summed graph construction and inference within each repeat.
+Replacing the numerator of equation~(2) with the median of these sums gives a lower
+bound on the guarded time ratio. Any ratio above one rules out breaking even at the
+measured prediction cost, even if all subsequent solver work were free.
+\fig{0.98}{prediction-cost}{3}{Graph construction plus inference relative to a full solve from a Jacobi start.
+Each point is a system. Only two four-step Colab cases fell below parity. Both were saddle-point inputs.}
+
+On saddle-point inputs 1 and 2 (indexed from zero), prediction consumed 99.0\%
+and 83.3\% of baseline time. The first prediction failed the acceptance check. The second
+saved one iteration, from 60 to 59. Its median prediction cost was 92.10\,ms, and median
+total runtime rose from 110.55\,ms to 167.88\,ms.
+
+\subhead{Which starting point saved iterations?}
+At four steps, the guarded method required fewer iterations than a preconditioned zero
+start on 19 systems. All 19 used the Jacobi fallback. Comparing the guarded method with
+the Jacobi warm start left just the single iteration saved on the saddle-point system.
+
+At twelve steps, fallbacks explained 17 of 18 improvements over a preconditioned zero
+start. Against a Jacobi warm start, two accepted proposals saved six iterations each and
+three added 1, 60 and 25 iterations. The total was 74 extra iterations across the 30 paired
+systems, with a median difference of zero. Both CPU runs agreed on every guard decision
+and iteration comparison.
+\subhead{Two accepted predictions that cost more}
+On \cdde{}, a convection--diffusion matrix, the second and third guesses reduced the initial
+residual norm by 16.8\% and 15.5\%. Both passed the guard. GMRES then took 200 iterations
+instead of 140 on one input and 195 instead of 170 on the other. The diagnostic below isolates the effect of residual direction at equal initial norms.
+
+\heading{4}{Separating residual size from direction}
+\subhead{A control with the same initial residual norm}
+The first diagnostic forced four starts on the three original saddle-point and three \cdde{}
+inputs. It compared Jacobi, the raw neural prediction, a norm-matched control and a scalar
+multiple of the Jacobi guess chosen to minimise the initial residual. Three inference depths
+(4, 8, 12) and three GMRES restart lengths (20, 50, 100) gave 216 solves. The raw prediction
+was used even if the timing experiment would have rejected it.
+
+For \(\rho(x_J)>0\), the known solution \(x_*\) gives a control \(x_C\) through
+\begin{equation}
+s=\frac{\rho(x_N)}{\rho(x_J)},\qquad
+ x_C=x_*+s(x_J-x_*),\qquad b-Ax_C=s(b-Ax_J).
+\end{equation}
+This control matches the neural residual norm while retaining the Jacobi residual direction.
+It requires the exact solution, so it is useful only as a diagnostic. On \cdde{}, every diagonal
+entry is \(3.970703125\). Jacobi preconditioning therefore scales both residuals equally.
+
+\tab{2}{Original \cdde{} right-hand sides at twelve steps and restart 50. The norm ratio is
+\(\rho(x_N)/\rho(x_J)\). The decision refers to the timing guard. Counts and differences are GMRES
+iterations, with the raw prediction compared separately against Jacobi and the matched control.}{original}
+
+\subhead{New inputs and the effect of restarting}
+The follow-up repeated all 36 combinations on 144 systems from six related matrices,
+giving 5,184 additional solves. The focal comparison used twelve fresh Gaussian solution
+draws on \cdde{} at twelve inference steps and restart 50. All twelve neural guesses had
+smaller initial residuals than the Jacobi start. Each required more iterations than the matched
+control, with a median excess of 51 and a range of 10 to 69.
+\fig{0.98}{gmres-restarts}{4}{Extra GMRES iterations from the raw neural start relative to the
+matched control. Each group reuses the same input across restart lengths. All 36 pairs converged.
+The median excess was 52.5 at restart 20, 51 at restart 50 and one at restart 100.}
+
+\heading{5}{Interpretation and limits}
+\subhead{How far the diagnostic extends}
+The six matrices \textsf{Bai/cdde1} through \textsf{Bai/cdde6} have order 961. For each, the
+study used twelve Gaussian and twelve sparse solution vectors, with 48 nonzero entries in
+each sparse vector. Seed 20261219 fixed the draws and masks across matrices. Thus each
+matrix contributed 24 systems, with related cases across operators. Table~3 reports the
+twelve-step results at restart 50, conditional on both starts converging.
+
+\tab{3}{Raw neural iterations minus matched-control iterations, grouped by the distribution
+of the manufactured solution. A dash indicates no joint successes within the iteration budget.}{family}
+The median differences were positive for every group with joint successes.
+On \textsf{Bai/cdde5}, neither start converged on any of the 24 systems. The iteration cap
+prevents a comparison of the work the two starts would require to reach convergence.
+
+\subhead{Why a smaller residual can cost more}
+Consider a matrix with unit diagonal, its Jacobi guess and a candidate guess,
+\begin{equation}
+ A=\begin{pmatrix}1&1\\0&1\end{pmatrix},\quad
+ b=\binom{0}{1},\quad x_J=\binom{0}{1},\quad x_N=\binom{-1/2}{1/2}.
+\end{equation}
+The Jacobi residual \((-1,0)^\mathsf{T}\) is an eigenvector, so GMRES solves in one step.
+The candidate residual \(r_N=(0,1/2)^\mathsf{T}\) has half the norm and passes the guard.
+Yet \(Ar_N=(1/2,1/2)^\mathsf{T}\), so
+\(\min_\alpha\norm{r_N-\alpha Ar_N}=1/(2\sqrt{2})\).
+In exact arithmetic, the candidate needs a second step when the restart length is at least
+two. This example illustrates how residual direction can alter solver work. The mechanism
+behind the observed differences on the measured matrices remains open.
+
+\subhead{Conclusion}
+For this network and these CPU workloads, a smaller starting residual was an unreliable
+proxy for the time to a verified solution. Even the lowest median prediction cost relative
+to the baseline was 83.3\%. The guard could reject a poor guess only after paying that cost,
+and accepted guesses could still increase GMRES iterations. Future comparisons should
+measure total verified time against a matched classical start and report failures alongside
+iteration counts.
+
+\heading{6}{Reproducibility and sources}
+\subhead{Scope and computing environments}
+The model originated in October 2025. The benchmark records, replication and diagnostic
+analyses were assembled in December 2026. The exact date of the original CPU run is unknown. Both runs used double precision and were configured for one
+numerical thread. GMRES counted inner iterations using SciPy's \texttt{legacy} callback mode.
+\par{\small\renewcommand{\arraystretch}{1.14}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Run & CPU & Python & NumPy & SciPy & PyTorch\\ \midrule
+Original & Intel Core i9-9980HK &3.10.6&1.25.1&1.12.0&2.2.2\\
+Colab & Intel Xeon 2.20 GHz &3.13.18&2.4.6&1.16.3&2.14.1\\
+\bottomrule
+\end{tabular*}\par}
+The two runs evaluated one frozen model on the same manufactured systems. The
+replication tests sensitivity to the computing environment. The original training split,
+full logs and random state are unavailable. The restart comparisons and matrix exclusion
+analyses are exploratory. Quartiles use
+linear interpolation at rank \(1+(n-1)p\) for \(n=30\) and \(p=0.25,0.75\). All comparisons
+are descriptive. These data cannot establish performance on other checkpoints,
+accelerators, larger matrices or production workloads.
+
+\subhead{Data, code and authorship}
+The repository includes the checkpoint, code, 2,640 timed trials, both diagnostic datasets
+and 1,296 follow-up comparisons. From the repository root, run
+\texttt{python3 -I -B -S verify.py} to check the archive offline. With dependencies installed,
+\texttt{python3 rerun.py replicate -{}-fetch} downloads the required matrices and repeats the CPU benchmark.
+
+Arshia Taghavinejad developed the original model, defined the questions and directed the
+benchmark and follow-up experiments. OpenAI Codex assisted with implementation,
+experiment orchestration, numerical analysis, verification, figures and writing.
+The author received no research funding and declares no competing interests.
+This independent technical report has not undergone peer review.
+
+\subhead{References}
+{\fontsize{9.6}{11.6}\selectfont\setlength{\parskip}{4pt}
+\bibrow{1}{Hestenes MR, Stiefel E. \href{https://doi.org/10.6028/jres.049.044}{Methods of conjugate gradients for solving linear systems.}
+\emph{Journal of Research of the National Bureau of Standards}. 1952, 49(6), 409--436.}
+\bibrow{2}{Saad Y, Schultz MH. \href{https://doi.org/10.1137/0907058}{GMRES: A generalized minimal residual algorithm for solving nonsymmetric linear systems.}
+\emph{SIAM Journal on Scientific and Statistical Computing}. 1986, 7(3), 856--869.}
+\bibrow{3}{Eshaghi MS, Anitescu C, Valizadeh N, Wang Y, Zhuang X, Rabczuk T.
+\href{https://arxiv.org/abs/2511.02481v4}{NOWS: Neural Operator Warm Starts for Accelerating Iterative Solvers.}
+arXiv:2511.02481v4, 2026. Preprint.}
+\bibrow{4}{Vigot G, Cuenot B. \href{https://doi.org/10.1007/s44205-026-00191-z}{Unsupervised method to solve the Poisson equation on unstructured grid.}
+\emph{Journal of Electric Propulsion}. 2026, 5, article 16.}
+\bibrow{5}{Davis TA, Hu Y. \href{https://doi.org/10.1145/2049662.2049663}{The University of Florida Sparse Matrix Collection.}
+\emph{ACM Transactions on Mathematical Software}. 2011, 38(1), article 1.}
+\bibrow{6}{Kolodziej SP et al. \href{https://doi.org/10.21105/joss.01244}{The SuiteSparse Matrix Collection website interface.}
+\emph{Journal of Open Source Software}. 2019, 4(35), 1244. \href{https://sparse.tamu.edu/Bai/cdde2}{Matrix record for Bai/cdde2}.}
+\bibrow{7}{SciPy developers. \emph{SciPy 1.12.0 reference manual}. 2024.
+\href{https://docs.scipy.org/doc/scipy-1.12.0/reference/generated/scipy.sparse.linalg.cg.html}{Conjugate gradient} and
+\href{https://docs.scipy.org/doc/scipy-1.12.0/reference/generated/scipy.sparse.linalg.gmres.html}{GMRES} routines.}
+}
+\end{document}

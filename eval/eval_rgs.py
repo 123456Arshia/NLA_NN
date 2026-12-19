@@ -23,16 +23,15 @@ from data.graph_loader import GraphBatch, csr_to_graph
 from models import RecurrentGraphSolver
 
 
-def main() -> None:
-    args = parse_args()
-    set_seed(args.global_seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    records = read_manifest(args.manifest)
-
+def load_local_model(args: argparse.Namespace, device: torch.device) -> Tuple[RecurrentGraphSolver, int]:
+    """Load the full checkpoint and record the actual evaluation dimensions on args."""
     state = torch.load(args.checkpoint, map_location=device, weights_only=True)
     sd = state["model"] if isinstance(state, dict) and "model" in state else state
+    checkpoint_horizon = int(sd["alpha"].numel())
     if args.horizon is None:
-        args.horizon = int(sd["alpha"].numel())
+        args.horizon = checkpoint_horizon
+    if not 1 <= args.horizon <= checkpoint_horizon:
+        raise ValueError(f"horizon must be between 1 and {checkpoint_horizon} for this checkpoint")
     # Infer hidden_dim and node_dim from checkpoint for backward compatibility
     hidden_dim_inf = int(sd.get("head.0.weight").shape[1]) if "head.0.weight" in sd else args.hidden_dim
     msg_in = int(sd.get("msg_mlp.0.weight").shape[1]) if "msg_mlp.0.weight" in sd else (hidden_dim_inf + 2 + 3 + 3)
@@ -41,11 +40,23 @@ def main() -> None:
         node_dim=node_dim_inf,
         edge_dim=3,
         hidden_dim=hidden_dim_inf,
-        horizon=args.horizon,
+        horizon=checkpoint_horizon,
         use_gru=not args.no_gru,
     ).to(device).double()
     model.load_state_dict(sd)
+    # Keep all learned step sizes for strict loading, unroll only the requested prefix.
+    model.horizon = args.horizon
     model.eval()
+    args.hidden_dim = hidden_dim_inf
+    return model, node_dim_inf
+
+
+def main() -> None:
+    args = parse_args()
+    set_seed(args.global_seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    records = read_manifest(args.manifest)
+    model, node_dim_inf = load_local_model(args, device)
 
     rows: List[Dict] = []
     for record in records:
@@ -77,7 +88,7 @@ def main() -> None:
                 # Optional alpha jitter to diversify proposals without retraining
                 alpha_scale = None
                 if args.alpha_jitter > 0:
-                    jitter = (1.0 + (2.0 * np.random.rand(model.horizon) - 1.0) * float(args.alpha_jitter))
+                    jitter = 1.0 + (2.0 * np.random.rand(model.alpha.numel()) - 1.0) * args.alpha_jitter
                     alpha_scale = torch.from_numpy(jitter).to(b_t).double()
                 x_tmp = model(graph, A, b_t, alpha_scale=alpha_scale)
             x_proposal = x_tmp.cpu().numpy() * rhs_scale
@@ -112,6 +123,8 @@ def main() -> None:
         base_zero = run_solver(A, b, method=method, init=None, precondition=False)
         base_jacobi = run_solver(A, b, method=method, init=jacobi_init, precondition=True)
         eval_rgs = run_solver(A, b, method=method, init=init_vec, precondition=True)
+        paired_zero = base_zero.converged and eval_rgs.converged
+        paired_jacobi = base_jacobi.converged and eval_rgs.converged
 
         rows.append(
             {
@@ -127,16 +140,19 @@ def main() -> None:
                 "iters_zero": base_zero.iterations,
                 "iters_jacobi": base_jacobi.iterations,
                 "iters_rgs": eval_rgs.iterations,
-                "delta_iters_vs_zero": base_zero.iterations - eval_rgs.iterations,
-                "delta_iters_vs_jacobi": base_jacobi.iterations - eval_rgs.iterations,
+                "delta_iters_vs_zero": base_zero.iterations - eval_rgs.iterations if paired_zero else None,
+                "delta_iters_vs_jacobi": base_jacobi.iterations - eval_rgs.iterations if paired_jacobi else None,
                 "ms_zero": base_zero.wall_ms,
                 "ms_jacobi": base_jacobi.wall_ms,
                 "ms_rgs": eval_rgs.wall_ms,
-                "delta_ms_vs_zero": base_zero.wall_ms - eval_rgs.wall_ms,
-                "delta_ms_vs_jacobi": base_jacobi.wall_ms - eval_rgs.wall_ms,
+                "delta_ms_vs_zero": base_zero.wall_ms - eval_rgs.wall_ms if paired_zero else None,
+                "delta_ms_vs_jacobi": base_jacobi.wall_ms - eval_rgs.wall_ms if paired_jacobi else None,
                 "final_res_zero": base_zero.residual,
                 "final_res_jacobi": base_jacobi.residual,
                 "final_res_rgs": eval_rgs.residual,
+                "converged_zero": base_zero.converged,
+                "converged_jacobi": base_jacobi.converged,
+                "converged_rgs": eval_rgs.converged,
                 "fallback_threshold": threshold,
                 "used_rgs": use_rgs,
             }
@@ -168,7 +184,8 @@ def parse_args() -> argparse.Namespace:
         default=0.85,
         help="Require RGS residual <= ratio * Jacobi residual to accept RGS initialisation",
     )
-    parser.add_argument("--refine-line-search", action="store_true", default=True, help="Enable one-step line-search refinement")
+    parser.add_argument("--refine-line-search", action=argparse.BooleanOptionalAction, default=True,
+                        help="Apply one refinement step before testing the fallback rule (default: enabled)")
     parser.add_argument("--proposals", type=int, default=1, help="Number of proposals (best-of-K)")
     parser.add_argument("--enable-dropout", action="store_true", help="Enable dropout during proposals to diversify")
     parser.add_argument("--alpha-jitter", type=float, default=0.0, help="Scale step sizes per-step by Uniform(1±jitter) for K proposals")
@@ -308,17 +325,23 @@ def aggregate(rows: List[Dict]) -> Dict:
     usage: Dict[Tuple[str, str], List[bool]] = defaultdict(list)
     for row in rows:
         key = (row.get("domain", "unknown"), row.get("kappa_bin", "unknown"))
-        buckets[key]["delta_iters_vs_zero"].append(row["delta_iters_vs_zero"])
-        buckets[key]["delta_iters_vs_jacobi"].append(row["delta_iters_vs_jacobi"])
+        for field in ("delta_iters_vs_zero", "delta_iters_vs_jacobi"):
+            if row[field] is not None:
+                buckets[key][field].append(row[field])
         buckets[key]["residual_rgs"].append(row["residual_rgs"])
         usage[key].append(bool(row.get("used_rgs", False)))
 
     summary = {}
     for (domain, kbin), metrics in buckets.items():
         used = usage[(domain, kbin)]
+        zero = metrics["delta_iters_vs_zero"]
+        jacobi = metrics["delta_iters_vs_jacobi"]
         summary.setdefault(domain, {})[kbin] = {
-            "median_delta_iters_vs_zero": float(np.median(metrics["delta_iters_vs_zero"])),
-            "median_delta_iters_vs_jacobi": float(np.median(metrics["delta_iters_vs_jacobi"])),
+            "n": len(used),
+            "n_paired_zero": len(zero),
+            "n_paired_jacobi": len(jacobi),
+            "median_delta_iters_vs_zero": float(np.median(zero)) if zero else None,
+            "median_delta_iters_vs_jacobi": float(np.median(jacobi)) if jacobi else None,
             "median_rgs_residual": float(np.median(metrics["residual_rgs"])),
             "rgs_usage_rate": float(sum(used) / len(used)) if used else float("nan"),
         }
@@ -354,10 +377,14 @@ def write_meta(path: pathlib.Path, args: argparse.Namespace, summary_path: pathl
         "manifest": str(args.manifest),
         "manifest_sha256": sha256_of(args.manifest),
         "checkpoint": str(args.checkpoint),
+        "checkpoint_sha256": sha256_of(args.checkpoint),
         "horizon": args.horizon,
         "hidden_dim": args.hidden_dim,
         "edge_mode": args.edge_mode,
         "fallback_ratio": args.fallback_ratio,
+        "refine_line_search": args.refine_line_search,
+        "proposals": args.proposals,
+        "alpha_jitter": args.alpha_jitter,
         "git_sha": current_git_sha(),
         "summary": str(summary_path),
     }

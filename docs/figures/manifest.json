@@ -1,0 +1,12 @@
+{
+  "cpu-time.pdf": "e42adc857d66f221fbb9dda75a129d284111d735aa024f908d3955c317be3462",
+  "cpu-time.svg": "724028f71f5a776762e0d35f7e96a45bfd3aac3b5efecc96f5407cef85e892dd",
+  "gmres-100.svg": "b8ccf0f5c933e082570cf0efe4394bb933d01105abdec1474301e228450f2f39",
+  "gmres-20.svg": "d19c600f71dad838a498a1704bed3c3b80733c7891ba8af7dafead977b300994",
+  "gmres-50.svg": "37bf10bdd5db4ec493bcb73c1894699ee1f096665d58f5bab9e2ff5a837b3429",
+  "gmres-restarts.pdf": "afde16d6c2085a53cbc77b52fa088d0664ae6be4e420fbcede72fe7486b2c6e1",
+  "observations": "13503df884a4b9b642ebf504f300b1c5f21ccc759fadb2c8b4abb1b6e14668b6",
+  "plot_code": "f61ad28a811f7754a6d42cb1812f12f9c5ec103dc9ac950620659ce1ad595bbf",
+  "prediction-cost.pdf": "f7750118de6ea6eb08ed8300ad344675f0a3dfeef6e62b4d129ed477e74b54d9",
+  "prediction-cost.svg": "ca69bd05596d2741efb8e08cc1d9a1c546dfc5c0306900cc4fc341dab0a3cf68"
+}

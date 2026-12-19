@@ -1,48 +1,87 @@
-# Dataset and training workflow
+# Training and evaluating a new checkpoint
 
-Use the environment in the [quick start](../README.md#quick-start). Run all
-commands from the repository root. The [benchmark](cv_benchmark.md) can be
-reproduced directly with the bundled checkpoint.
+The [CPU benchmark](cv_benchmark.md) uses one [saved model](model.md). The
+original training split, full logs and random state for those weights are
+unavailable. The following exercise trains a **new** model on a tiny synthetic
+dataset to check the pipeline. Its scores are separate from the reported
+benchmark.
 
-## Generate a dataset
+Use the [repository environment](../README.md) and run from the repository
+root. Start with empty output directories. Existing samples can change the
+split, and repeated training can replace logs and checkpoints.
 
-The dry run exercises dataset generation and QA with a small synthetic sample.
-Use a fresh output directory to avoid mixing samples from different runs.
-
-```bash
-python dry_run.py --dataset-root tmp/dryrun --cache-dir cache --skip-curated
-```
-
-Each sample stores `A.mtx`, `b.npy`, `x_true.npy`, and `meta.json` with
-provenance and solver diagnostics. See the [dry-run instructions](dry_run_instructions.md)
-for more detail. Use the generators in `datasets/` to build a larger dataset.
-The optional Stage 1 generator creates well-conditioned diagonal SPD systems.
+## 1. Build an offline fixture
 
 ```bash
-PYTHONPATH=. python scripts/generate_spd_stage1.py --dataset-root dataset_root
+python -m scripts.generate_spd_stage1 --dataset-root dataset_root --poisson 8 --structured 8
+python -m datasets.make_manifest --dataset-root dataset_root --output dataset_root/manifest.jsonl
+python -m datasets.split_manifest --manifest dataset_root/manifest.jsonl --output-dir dataset_root/splits
 ```
 
-After populating `dataset_root`, create a manifest and split it by family and size.
+The [Stage 1 generator](../scripts/generate_spd_stage1.py) uses historical
+labels. Its `--poisson` option and `poisson_fd_stage1` metadata refer to
+**diagonal** positive definite matrices with diagonal entries from 5 to 20.
+There is no finite-difference stencil in those samples. The `--structured`
+option produces banded positive definite matrices. The recorded condition
+values are generator settings. Measure conditioning independently before
+using these samples to study sensitivity. For actual finite-difference
+problems see [synth_poisson.py](../datasets/synth_poisson.py) and the
+[separate dry run](dry_run_instructions.md).
 
-```bash
-python -m datasets.make_manifest --dataset-root dataset_root \
-  --output dataset_root/manifest.jsonl
-python -m datasets.split_manifest --manifest dataset_root/manifest.jsonl \
-  --output-dir dataset_root/splits
-```
+With these 16 samples the splitter gives nine training, five validation and
+two test records by family and size. Several samples share an operator and
+differ only in the right-hand side. For a study of unseen operators, audit
+the split by matrix identity, keep related matrices together and reserve
+the test set until model selection is complete.
 
-## Run the baselines
+## 2. Run the baselines and train
 
 ```bash
 python bench_solvers.py --manifest dataset_root/splits/val.jsonl \
   --dataset-root dataset_root --output-dir reports/baselines_val
+python -m train.train_rgs --dataset-root dataset_root --epochs 1 --batch-size 2 \
+  --hidden 16 --max-horizon 12 --output-dir checkpoints/rgs_demo \
+  --log-dir reports/train/demo
 ```
 
-## Train the recurrent graph model
+The training log directory includes per-epoch metrics, manifest fingerprints
+and an environment snapshot. The validation baseline and test evaluation use
+different samples, so compare methods within the same split.
 
-The [curriculum](../curriculum.yaml) progresses from well-conditioned SPD
-systems to nonsymmetric and harder systems, with horizons of 4, 8, and 12.
-Training writes new checkpoints under `checkpoints/`.
+## 3. Evaluate the new weights
+
+```bash
+python -m eval.eval_rgs --manifest dataset_root/splits/test.jsonl \
+  --dataset-root dataset_root --checkpoint checkpoints/rgs_demo/best.pt \
+  --output reports/eval/metrics.csv --horizon 4 --fallback-ratio 0.85 \
+  --no-refine-line-search
+```
+
+This evaluates four steps using the first four of twelve stored step sizes.
+Omitting `--horizon` uses the checkpoint's full horizon. To evaluate the
+archived weights on your own data, pass `--checkpoint models/rgs/best.pt`
+and a fresh output directory. The local evaluator uses the first column
+when a sample has multiple right-hand sides.
+
+- The example uses one unrefined proposal. It falls back to a Jacobi start
+  unless its relative residual is at most 85% of Jacobi's. The optional
+  `--refine-line-search --proposals 2 --alpha-jitter 0.10` experiment
+  substitutes a different policy. Refinement is enabled by default.
+- `metrics.csv` records final residuals and convergence flags. Iteration and
+  time differences are baseline minus guarded result, blank if either solve
+  failed. `summary.json` reports paired counts separately for each
+  comparison and a null median when no pair succeeded. `meta.json` records
+  the manifest and checkpoint digests.
+- Local times cover only the Krylov call. The [benchmark runner](../eval/run_experiments.py)
+  also measures graph construction, inference and verification. Use that
+  runner for end-to-end comparisons.
+
+## Larger experiments
+
+The [curriculum](../curriculum.yaml) sets loss horizons of 4, 8 and 12 under
+increasingly broad sample filters. Each filter selects from the data supplied.
+Include harder and nonsymmetric examples before attempting that study. A
+sample configuration for a larger dataset is
 
 ```bash
 python -m train.train_rgs --dataset-root dataset_root --schedule curriculum.yaml \
@@ -53,31 +92,17 @@ python -m train.train_rgs --dataset-root dataset_root --schedule curriculum.yaml
   --log-dir reports/train/full_curriculum
 ```
 
-The training log directory includes per-epoch metrics, manifest fingerprints,
-and a package snapshot. Check the stage and horizon of the selected checkpoint
-before choosing an evaluation horizon.
-
-## Evaluate the local test split
-
-```bash
-python -m eval.eval_rgs --manifest dataset_root/splits/test.jsonl \
-  --dataset-root dataset_root --checkpoint models/rgs/best.pt \
-  --output reports/eval/metrics.csv --horizon 4 --fallback-ratio 0.85 \
-  --refine-line-search --proposals 2 --alpha-jitter 0.10
-```
-
-The local test-split evaluator reports initial residuals, Krylov iterations, and
-solver time. Use [the benchmark runner](../eval/run_experiments.py) to measure
-wall time including preprocessing and inference.
-
-## Run ablations
+Evaluate this model with `--checkpoint checkpoints/rgs_full/best.pt`.
+For exploratory ablations, the grid runner calls its evaluation input
+`--test-manifest`. Pass the **validation** split for model selection.
 
 ```bash
 python -m eval.ablate --dataset-root dataset_root \
-  --test-manifest dataset_root/splits/test.jsonl \
+  --test-manifest dataset_root/splits/val.jsonl \
   --grid 'gru=[0,1];edges=[dir,sym];T=[4,8,12]' \
-  --epochs 3 --skip-existing --report reports/ablations.csv
+  --epochs 3 --report reports/ablations.csv
 ```
 
-Each configuration has its own checkpoint and evaluation output under
-`reports/ablations_runs/`.
+Keep one experiment per work directory. The default is
+`reports/ablations_runs/`. Record the selected configuration and evaluate
+it once on untouched test data.
