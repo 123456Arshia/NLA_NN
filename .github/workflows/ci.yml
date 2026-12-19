@@ -13,6 +13,8 @@ jobs:
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
+      VECLIB_MAXIMUM_THREADS: "1"
+      MPLBACKEND: Agg
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -21,13 +23,38 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+      - name: Reproduce the evidence note and offline report
+        run: |
+          python -S scripts/verify_results.py --check
+          python -S paper/review.py --check
       - name: Install CPU dependencies
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.2'
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           python -m pip check
+      - name: Verify the embedded notebook tools against source
+        run: |
+          python scripts/build_session_notebook.py
+          git diff --exit-code -- notebooks/Sequence_Sessions.ipynb
       - name: Compile Python sources
         run: python -m compileall -q bench_solvers.py dry_run.py data datasets eval models scripts train
+      - name: Audit pilot and run numerical tests
+        run: |
+          python -m eval.audit_pilot > "$RUNNER_TEMP/audit.json"
+          python -m eval.colab_study --verify-only reports/colab/replicate
+          python -m eval.colab_study --verify-only reports/colab/explain
+          python -m unittest discover -s tests -v
+      - name: Run every sequence solver and validate the analysis
+        run: |
+          python -m eval.sequence_study --profile sequence_check --output "$RUNNER_TEMP/check"
+          python -m eval.sequence_analysis "$RUNNER_TEMP"/check/study01/sequence_check-*
+          python - "$RUNNER_TEMP"/check/study01/sequence_check-* <<'PY'
+          import csv, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          rows = list(csv.DictReader((root / "trials.csv").open()))
+          assert len(rows) == 352 and all(r["status"] == "ok" for r in rows)
+          assert not json.loads((root / "analysis/results.json").read_text())["claim_permitted"]
+          PY
       - name: Run the offline synthetic benchmark
         run: |
           python -m eval.run_experiments \

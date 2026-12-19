@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "Cite the software revision used for your experiments. The accompanying technical report is a research draft."
+type: software
+title: "NLA_NN: Neural warm starts for sparse linear systems"
+authors:
+  - family-names: "Taghavinejad"
+    given-names: "Arshia"
+repository-code: "https://github.com/123456Arshia/NLA_NN"
+keywords:
+  - sparse linear systems
+  - numerical linear algebra
+  - graph neural networks
+  - GMRES
+  - conjugate gradient
+  - reproducibility

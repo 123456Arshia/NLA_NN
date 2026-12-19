@@ -1,5 +1,7 @@
 # NLANN benchmark report
 
+This page describes the archived CPU experiment. See [the replication and diagnostic comparisons](verified_results.md) for the December follow-up.
+
 NLANN evaluates a recurrent graph network as a warm start for sparse linear
 systems. The network proposes an initial solution. Conjugate gradient (CG) or
 GMRES then solves the original system to a fixed tolerance.
@@ -41,8 +43,7 @@ characterize one checkpoint at these matrix sizes and CPU settings.
 
 - **Generalisation** uses three synthetic operators (anisotropic Poisson,
   advection–diffusion, and an indefinite saddle-point system) and four public
-  SuiteSparse matrices. The archived training manifest describes synthetic data
-  only. Each SuiteSparse matrix uses manufactured right-hand sides. Matrix sources
+  SuiteSparse matrices. The exact training split is unavailable in this checkout. Each SuiteSparse matrix uses manufactured right-hand sides. Matrix sources
   are listed in the results table. [Davis and Hu, *The University of Florida Sparse Matrix Collection* (2011)](https://doi.org/10.1145/2049662.2049663).
 - **Conditioning** varies the diagonal shift of one 256 × 256 weighted path
   Laplacian. The four operators share the same sparsity pattern, weights, unit
@@ -72,10 +73,7 @@ systems on which both compared methods converged. [SciPy CG](https://docs.scipy.
 
 ## Reproduce the run
 
-The pilot uses the bundled, preselected `models/rgs/best.pt` checkpoint. Training
-logs associate it with the third epoch of the SPD-only curriculum stage. That
-stage trained with a four-step objective, so the primary run uses four recurrent
-steps. The trials ran on an Intel Core i9-9980HK CPU with one PyTorch thread.
+The pilot uses the bundled, preselected `models/rgs/best.pt` checkpoint. The [checkpoint](model.md) records epoch index 2. Its full training history is unavailable. The primary run uses four recurrent steps and the second uses twelve with the same weights. The trials ran on an Intel Core i9-9980HK CPU with one PyTorch thread.
 
 ```bash
 source .venv/bin/activate

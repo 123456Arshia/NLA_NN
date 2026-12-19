@@ -1,0 +1,137 @@
+{
+  "HB/bcsstk14": {
+    "held_out": true,
+    "family": "structural",
+    "spd": true,
+    "order": 1806,
+    "nnz": 63454,
+    "url": "https://sparse.tamu.edu/HB/bcsstk14",
+    "matrix_sha256": "4130d3bf6f881a4df4b22f2fd94bbf2f352e1bdb1d1ad20f4fcae64ec2ec448d"
+  },
+  "HB/bcsstk18": {
+    "held_out": true,
+    "family": "structural",
+    "spd": true,
+    "order": 11948,
+    "nnz": 149090,
+    "url": "https://sparse.tamu.edu/HB/bcsstk18",
+    "matrix_sha256": "abbe1909f57d6fc17fc800446bac326bd0c5343305cf193b3aa1bc8f40c82ec9"
+  },
+  "HB/494_bus": {
+    "held_out": true,
+    "family": "power",
+    "spd": true,
+    "order": 494,
+    "nnz": 1666,
+    "url": "https://sparse.tamu.edu/HB/494_bus",
+    "matrix_sha256": "68f051d52e72593d1331344ee8be58a168ac0fac2f90a666c8821b2d4d3bd6d3"
+  },
+  "Bai/rdb2048": {
+    "held_out": true,
+    "family": "reaction_diffusion",
+    "spd": false,
+    "order": 2048,
+    "nnz": 12032,
+    "url": "https://sparse.tamu.edu/Bai/rdb2048",
+    "matrix_sha256": "d98a04d1545940e4cb8e651485d1cdc095bbcb27c9e7f9e09f26857ef4cdf261"
+  },
+  "HB/orsirr_1": {
+    "held_out": true,
+    "family": "reservoir",
+    "spd": false,
+    "order": 1030,
+    "nnz": 6858,
+    "url": "https://sparse.tamu.edu/HB/orsirr_1",
+    "matrix_sha256": "cf2ef938a62548d2e95c2f38e8419f41bbd4a87b68e10d3eb62817bc65383c16"
+  },
+  "HB/west2021": {
+    "held_out": true,
+    "family": "chemical",
+    "spd": false,
+    "order": 2021,
+    "nnz": 7310,
+    "url": "https://sparse.tamu.edu/HB/west2021",
+    "matrix_sha256": "f95dae63c36b8586785bd1dbdaed9ffa4d6f4f10f04b92815a3f98a6c49c2e56"
+  },
+  "HB/bcsstk03": {
+    "held_out": false,
+    "family": "structural",
+    "spd": true,
+    "order": 112,
+    "nnz": 640,
+    "url": "https://sparse.tamu.edu/HB/bcsstk03",
+    "matrix_sha256": "131507c53b1edde7231b22c3b751b13243c011e2c75d06f0a5c07444e4771333"
+  },
+  "HB/1138_bus": {
+    "held_out": false,
+    "family": "power_network",
+    "spd": true,
+    "order": 1138,
+    "nnz": 4054,
+    "url": "https://sparse.tamu.edu/HB/1138_bus",
+    "matrix_sha256": "91af071985d646ea6f0b478db765444a232a7dd79cab55b1c264b292137207ae"
+  },
+  "Rajat/rajat04": {
+    "held_out": false,
+    "family": "circuit_simulation",
+    "spd": false,
+    "order": 1041,
+    "nnz": 8725,
+    "url": "https://sparse.tamu.edu/Rajat/rajat04",
+    "matrix_sha256": "ab5a54bb8f0187d02628fc966ba9aaa1be0df55027420b16dc21f48b29c85a7f"
+  },
+  "Bai/cdde1": {
+    "held_out": false,
+    "family": "suitesparse",
+    "spd": false,
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde1",
+    "matrix_sha256": "4b1dd267df04210befb61234d6f1a38c3ac89dff3c040e4192e38b20cf0f9c0c"
+  },
+  "Bai/cdde2": {
+    "held_out": false,
+    "family": "fluid_dynamics",
+    "spd": false,
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde2",
+    "matrix_sha256": "953990f0d70b78867f79af270f871116242f422d58ec9031d60216821e352b9d"
+  },
+  "Bai/cdde3": {
+    "held_out": false,
+    "family": "suitesparse",
+    "spd": false,
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde3",
+    "matrix_sha256": "d98f4cb1963e35f265b72ab79165977c39119f2912382eb7288a14edc697f2d1"
+  },
+  "Bai/cdde4": {
+    "held_out": false,
+    "family": "suitesparse",
+    "spd": false,
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde4",
+    "matrix_sha256": "87d2bf147ac30a2f954680cbe0f5e304e1974e1c4aa87bde883e920887368367"
+  },
+  "Bai/cdde5": {
+    "held_out": false,
+    "family": "suitesparse",
+    "spd": false,
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde5",
+    "matrix_sha256": "d78cdbb8c1842689f06000112948162c78d9ccda81bfcd8c34e42f3a653fb78b"
+  },
+  "Bai/cdde6": {
+    "held_out": false,
+    "family": "suitesparse",
+    "spd": false,
+    "order": 961,
+    "nnz": 4681,
+    "url": "https://sparse.tamu.edu/Bai/cdde6",
+    "matrix_sha256": "003a119db29095804fbf8a04e30a0e7ff9b85fbe10c38dcb9df123e76cf0d516"
+  }
+}
