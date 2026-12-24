@@ -1,5 +1,8 @@
 # Training and evaluating a new checkpoint
 
+> For real training runs, build the [training dataset](dataset.md) and point `--dataset-root`,
+> `--train-manifest` and `--val-manifest` at it. The small fixture below only checks the pipeline.
+
 The [CPU benchmark](cv_benchmark.md) uses one [saved model](model.md). The
 original training split, full logs and random state for those weights are
 unavailable. The following exercise trains a **new** model on a tiny synthetic
@@ -50,8 +53,9 @@ python -m train.train_rgs --dataset-root dataset_root --epochs 1 --batch-size 2 
   --log-dir reports/train/demo
 ```
 
-Training scales each system symmetrically by its diagonal, so the network's
-input does not depend on the units of the matrix or right-hand side. Pass
+Training scales each system symmetrically so that its diagonal is one and no
+entry is larger, so the network's input does not depend on the units of the
+matrix or right-hand side. Pass
 `--encoding legacy` for the archived checkpoint's encoding. The loss is the
 weighted squared relative residual of the scaled system. Logged residual
 ratios use the original units.

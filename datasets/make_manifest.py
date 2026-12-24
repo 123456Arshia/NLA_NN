@@ -67,8 +67,11 @@ def iter_samples(root: pathlib.Path, *, verify: bool = True) -> Iterator[Dict]:
             "source": meta.get("source", {}),
             "stats": _collect_stats(meta),
             "seeds": meta.get("seeds", {}),
-            "operator": operator_identity(io_utils.mmread_csr(sample_dir / io_utils.DEFAULT_MATRIX_FILENAME)),
+            "operator": operator_identity(io_utils.load_matrix(sample_dir)),
         }
+        for key in ("split", "loads"):
+            if key in meta:
+                row[key] = meta[key]
         yield row
 
 

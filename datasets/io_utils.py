@@ -41,6 +41,7 @@ def save_sample(
     *,
     store_csr_cache: bool = False,
     float_precision: Optional[int] = None,
+    matrix_market: bool = True,
 ) -> pathlib.Path:
     """
     Persist a (A, b, x_true, meta) tuple to the canonical on-disk layout.
@@ -68,6 +69,8 @@ def save_sample(
         When true, also export a SciPy CSR ``npz`` for faster reloads.
     float_precision:
         Optional number of decimal digits for ``mmwrite`` output to control file size.
+    matrix_market:
+        Set to false to store only the CSR file, which is smaller and faster to read.
 
     Returns
     -------
@@ -78,13 +81,16 @@ def save_sample(
     ensure_dir(sample_dir)
 
     A_csr = A.tocsr()
-    mmwrite(
-        sample_dir / DEFAULT_MATRIX_FILENAME,
-        A_csr,
-        field="real",
-        precision=float_precision if float_precision is not None else 16,
-        symmetry="general",
-    )
+    if not matrix_market and not store_csr_cache:
+        raise ValueError("Store the matrix in at least one format.")
+    if matrix_market:
+        mmwrite(
+            sample_dir / DEFAULT_MATRIX_FILENAME,
+            A_csr,
+            field="real",
+            precision=float_precision if float_precision is not None else 16,
+            symmetry="general",
+        )
 
     if store_csr_cache:
         sparse.save_npz(sample_dir / CSR_CACHE_FILENAME, A_csr)
@@ -94,10 +100,11 @@ def save_sample(
 
     meta_dict = dict(meta)
     checksums = {
-        "A_mtx": _sha256(sample_dir / DEFAULT_MATRIX_FILENAME),
         "b_npy": _sha256(sample_dir / B_FILENAME),
         "x_true_npy": _sha256(sample_dir / X_TRUE_FILENAME),
     }
+    if matrix_market:
+        checksums["A_mtx"] = _sha256(sample_dir / DEFAULT_MATRIX_FILENAME)
     if store_csr_cache:
         checksums["A_csr_npz"] = _sha256(sample_dir / CSR_CACHE_FILENAME)
     existing_checksums = dict(meta_dict.get("checksums", {}))
@@ -118,6 +125,14 @@ def mmread_csr(path: pathlib.Path | str) -> sparse.csr_matrix:
     if sparse.isspmatrix(matrix):
         return matrix.tocsr()
     return sparse.csr_matrix(matrix)
+
+
+def load_matrix(sample_dir: pathlib.Path | str) -> sparse.csr_matrix:
+    """Read a stored sample's matrix from whichever format it was saved in."""
+    sample_dir = pathlib.Path(sample_dir)
+    if (sample_dir / DEFAULT_MATRIX_FILENAME).exists():
+        return mmread_csr(sample_dir / DEFAULT_MATRIX_FILENAME)
+    return sparse.csr_matrix(sparse.load_npz(sample_dir / CSR_CACHE_FILENAME))
 
 
 def _sha256(path: pathlib.Path) -> str:

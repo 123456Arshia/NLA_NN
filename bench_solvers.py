@@ -91,7 +91,7 @@ def benchmark_sample(dataset_root: pathlib.Path, record: Dict, tol: float) -> Op
     meta = json.loads(meta_path.read_text())
 
     try:
-        A = io_utils.mmread_csr(sample_path / io_utils.DEFAULT_MATRIX_FILENAME)
+        A = io_utils.load_matrix(sample_path)
         b = np.load(sample_path / io_utils.B_FILENAME)
         if b.ndim > 1:
             b = b[:, 0]

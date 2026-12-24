@@ -134,11 +134,15 @@ def convection_diffusion(
     return _assemble(shape, stencils)
 
 
-def elasticity(shape: Sequence[int], poisson_ratio: float = 0.3, *, clamped: bool = True) -> sparse.csr_matrix:
-    """Plane-stress linear elasticity with bilinear elements and unit stiffness.
+def elasticity(
+    shape: Sequence[int], poisson_ratio: float = 0.3, *, modulus: np.ndarray | None = None, clamped: bool = True
+) -> sparse.csr_matrix:
+    """Plane-stress linear elasticity with bilinear elements.
 
-    There are two displacements per point, stored together. clamped=False
-    keeps the boundary points, which leaves the rigid motions in the nullspace.
+    There are two displacements per point, stored together. modulus holds one
+    stiffness per element, an array of shape (n0 + 1, n1 + 1), and defaults to
+    one. clamped=False keeps the boundary points, which leaves the rigid
+    motions in the nullspace.
     """
     shape = _shape(shape)
     if len(shape) != 2 or not -1.0 < poisson_ratio < 0.5:
@@ -158,7 +162,12 @@ def elasticity(shape: Sequence[int], poisson_ratio: float = 0.3, *, clamped: boo
     dofs = (2 * element[:, :, None] + np.arange(2)).reshape(-1, 8)
     rows = np.repeat(dofs, 8, axis=1).ravel()
     cols = np.tile(dofs, (1, 8)).ravel()
-    A = sparse.csr_matrix((np.tile(K.ravel(), len(dofs)), (rows, cols)), shape=(2 * nodes.size,) * 2)
+    stiffness = np.ones(len(dofs)) if modulus is None else np.asarray(modulus, dtype=float)
+    if modulus is not None:
+        if stiffness.shape != (shape[0] + 1, shape[1] + 1) or not np.all(stiffness > 0) or not np.all(np.isfinite(stiffness)):
+            raise ValueError("The modulus needs one positive value per element.")
+        stiffness = stiffness.ravel()
+    A = sparse.csr_matrix((np.outer(stiffness, K.ravel()).ravel(), (rows, cols)), shape=(2 * nodes.size,) * 2)
     if clamped:
         keep = (2 * nodes[1:-1, 1:-1].reshape(-1, 1) + np.arange(2)).ravel()
         A = A[keep][:, keep]

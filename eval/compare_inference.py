@@ -25,9 +25,9 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import torch
 from scipy import sparse
-from scipy.io import mmread
 
 from data.graph_loader import GraphBatch, decode_solution, encode_system
+from datasets.io_utils import load_matrix
 from eval.eval_rgs import load_local_model, run_solver
 
 
@@ -49,7 +49,7 @@ def main() -> None:
     for record in records:
         sample_dir = args.dataset_root / record["path"]
         meta = json.loads((sample_dir / "meta.json").read_text())
-        A = mmread(sample_dir / "A.mtx").tocsr()
+        A = load_matrix(sample_dir)
         b = np.load(sample_dir / "b.npy")
         if b.ndim > 1:
             b = b[:, 0]

@@ -1,0 +1,1896 @@
+{
+ "source": "SuiteSparse Matrix Collection, CC BY 4.0, https://sparse.tamu.edu",
+ "matrices": [
+  {
+   "group": "ACUSIM",
+   "name": "Pres_Poisson",
+   "kind": "computational fluid dynamics problem",
+   "split": "val",
+   "n": 14822,
+   "nnz": 715804,
+   "spd": true,
+   "condition": 3180000.0,
+   "supplied_loads": 1,
+   "sha256": "2d97853e5a7de6376a4fde49a44256c747c694833b897cee25ae46b12c5411e6"
+  },
+  {
+   "group": "Alemdar",
+   "name": "Alemdar",
+   "kind": "2D/3D problem",
+   "split": "val",
+   "n": 6245,
+   "nnz": 42581,
+   "spd": false,
+   "condition": 134000.0,
+   "supplied_loads": 0,
+   "sha256": "2524fc7fa34154f48fff58a12fd1ad7a40c74829b4e841e635e98fe0ab461862"
+  },
+  {
+   "group": "Averous",
+   "name": "epb2",
+   "kind": "thermal problem",
+   "split": "train",
+   "n": 25228,
+   "nnz": 175027,
+   "spd": false,
+   "condition": 5290.0,
+   "supplied_loads": 0,
+   "sha256": "d62a96fcc94993f70ea98134bd8d0b9e0328afcbfff19fd1ace7a60da894e60e"
+  },
+  {
+   "group": "Averous",
+   "name": "epb0",
+   "kind": "thermal problem",
+   "split": "train",
+   "n": 1794,
+   "nnz": 7764,
+   "spd": false,
+   "condition": 147000.0,
+   "supplied_loads": 0,
+   "sha256": "8ab7a18875013e285a821f34a1b560a89c476e5f060e868a7f7b833f6f02e8e8"
+  },
+  {
+   "group": "Averous",
+   "name": "epb1",
+   "kind": "thermal problem",
+   "split": "train",
+   "n": 14734,
+   "nnz": 95053,
+   "spd": false,
+   "condition": 9590.0,
+   "supplied_loads": 0,
+   "sha256": "8c758337701cf4ff129cac8affd8e054f74b7faca9ec5a3f380807d8e5b27f8d"
+  },
+  {
+   "group": "Bai",
+   "name": "ck400",
+   "kind": "2D/3D problem",
+   "split": "train",
+   "n": 400,
+   "nnz": 2860,
+   "spd": false,
+   "condition": 2170000.0,
+   "supplied_loads": 0,
+   "sha256": "1b07c07ecf6c2b3ed6e6afe1e4645049aff5cd264a747b0ca4b91ae8df76925a"
+  },
+  {
+   "group": "Bai",
+   "name": "rdb1250l",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 1250,
+   "nnz": 7300,
+   "spd": false,
+   "condition": 1400.0,
+   "supplied_loads": 0,
+   "sha256": "41bce50466119828fe2aebbaac79458f1432aa620e45b57c5447f5aef38d6637"
+  },
+  {
+   "group": "Bai",
+   "name": "dw256B",
+   "kind": "electromagnetics problem",
+   "split": "train",
+   "n": 512,
+   "nnz": 2500,
+   "spd": false,
+   "condition": 4.5,
+   "supplied_loads": 0,
+   "sha256": "12c29121949ba7e08687dc89f5508dd8b0b629b26a6b4997790187f1a54db1a8"
+  },
+  {
+   "group": "Bai",
+   "name": "pde900",
+   "kind": "2D/3D problem",
+   "split": "train",
+   "n": 900,
+   "nnz": 4380,
+   "spd": false,
+   "condition": 281.0,
+   "supplied_loads": 0,
+   "sha256": "0da0c74ebe6a7338bc4fa7ccc3e7c804769903e0e99532d613e00111c74a8da9"
+  },
+  {
+   "group": "Bai",
+   "name": "tols1090",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 1090,
+   "nnz": 3546,
+   "spd": false,
+   "condition": 2120000.0,
+   "supplied_loads": 0,
+   "sha256": "6d51ffda267f88081b2a997f34aa99230759dc2475450e293832d4cdd2280a15"
+  },
+  {
+   "group": "Bai",
+   "name": "odepa400",
+   "kind": "2D/3D problem",
+   "split": "train",
+   "n": 400,
+   "nnz": 1201,
+   "spd": false,
+   "condition": 831000.0,
+   "supplied_loads": 0,
+   "sha256": "f0fbe7c561c437e109418fb4b635710cbc39c44fe901ef34be72d731f56b0a86"
+  },
+  {
+   "group": "Bai",
+   "name": "tols4000",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 4000,
+   "nnz": 8784,
+   "spd": false,
+   "condition": 27200000.0,
+   "supplied_loads": 0,
+   "sha256": "9fc1090b997c20d60726ef590bf6240eeccd7996ccc8148b6959fb495e560d12"
+  },
+  {
+   "group": "Bai",
+   "name": "dw1024",
+   "kind": "electromagnetics problem",
+   "split": "train",
+   "n": 2048,
+   "nnz": 10114,
+   "spd": false,
+   "condition": 5300.0,
+   "supplied_loads": 0,
+   "sha256": "b8291078f858f90ad019ef0b4cd5e615b1119d2a3b187e62a58e210cb3bc4f53"
+  },
+  {
+   "group": "Bai",
+   "name": "bfwb782",
+   "kind": "electromagnetics problem",
+   "split": "train",
+   "n": 782,
+   "nnz": 5982,
+   "spd": false,
+   "condition": 30.5,
+   "supplied_loads": 0,
+   "sha256": "98f3fbebf1d9863cd8d7239314f5884bd6a1ce246f71b65968cd1f38f5e508b3"
+  },
+  {
+   "group": "Bai",
+   "name": "rdb450l",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 450,
+   "nnz": 2580,
+   "spd": false,
+   "condition": 665.0,
+   "supplied_loads": 0,
+   "sha256": "d200a9453676bb5b7fdfe576eb2dad91aa98f0c62afbb1654f858b7813f27b95"
+  },
+  {
+   "group": "Bai",
+   "name": "rdb968",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 968,
+   "nnz": 5632,
+   "spd": false,
+   "condition": 1030.0,
+   "supplied_loads": 0,
+   "sha256": "ee6e2b85a8bd0f13bacd3ac8e16bc29b7548e99952143f1448fbf865d8cb4a2d"
+  },
+  {
+   "group": "Bai",
+   "name": "dwb512",
+   "kind": "electromagnetics problem",
+   "split": "train",
+   "n": 512,
+   "nnz": 2500,
+   "spd": false,
+   "condition": 4.5,
+   "supplied_loads": 0,
+   "sha256": "b91984db6c895a0e700b342491fa9d8c57fad7e9bd1f676a81928bd8ae271e88"
+  },
+  {
+   "group": "Bindel",
+   "name": "ted_A",
+   "kind": "thermal problem",
+   "split": "test",
+   "n": 10605,
+   "nnz": 424587,
+   "spd": false,
+   "condition": 4170000000000.0,
+   "supplied_loads": 0,
+   "sha256": "c8823c5f6bb613843da84314092a80f4dfe889f61dd8ba46bc9ceb34bf3b9dc6"
+  },
+  {
+   "group": "Bindel",
+   "name": "ted_B",
+   "kind": "thermal problem",
+   "split": "test",
+   "n": 10605,
+   "nnz": 144579,
+   "spd": true,
+   "condition": 30200000.0,
+   "supplied_loads": 0,
+   "sha256": "677f2d73f5f07c492a8612b90651d9a9a308d80f09795bb9e4efeef725d89f66"
+  },
+  {
+   "group": "Bindel",
+   "name": "ted_B_unscaled",
+   "kind": "thermal problem",
+   "split": "test",
+   "n": 10605,
+   "nnz": 144579,
+   "spd": true,
+   "condition": 204000000000.0,
+   "supplied_loads": 0,
+   "sha256": "6b92361995e5dd7f956b46e38a5d7221456618384c899b121357dcf3ceb43654"
+  },
+  {
+   "group": "Boeing",
+   "name": "crystm03",
+   "kind": "materials problem",
+   "split": "test",
+   "n": 24696,
+   "nnz": 583770,
+   "spd": true,
+   "condition": 468.0,
+   "supplied_loads": 0,
+   "sha256": "27e72dc6adf2e4e2b528a0b77da57a05252bca199286eb93032b0d1fc4adeea6"
+  },
+  {
+   "group": "Boeing",
+   "name": "msc04515",
+   "kind": "structural problem",
+   "split": "test",
+   "n": 4515,
+   "nnz": 97707,
+   "spd": true,
+   "condition": 5480000.0,
+   "supplied_loads": 0,
+   "sha256": "998cff9d1914f184da731271e5f9b4910222e4ee2703bddb3ea62544452e4251"
+  },
+  {
+   "group": "Bomhof",
+   "name": "circuit_2",
+   "kind": "circuit simulation problem",
+   "split": "test",
+   "n": 4510,
+   "nnz": 21199,
+   "spd": false,
+   "condition": 7120000.0,
+   "supplied_loads": 1,
+   "sha256": "35b92b9e08096d845de46a460c2b58332164bc8327f9085a909be682a00534e5"
+  },
+  {
+   "group": "Bomhof",
+   "name": "circuit_1",
+   "kind": "circuit simulation problem",
+   "split": "test",
+   "n": 2624,
+   "nnz": 35823,
+   "spd": false,
+   "condition": 327000.0,
+   "supplied_loads": 1,
+   "sha256": "a04e2b00d5fa399c7d7e80b615fb9203322b570e7ddfcbb6c283dca6ba4bba97"
+  },
+  {
+   "group": "Bomhof",
+   "name": "circuit_3",
+   "kind": "circuit simulation problem",
+   "split": "test",
+   "n": 12127,
+   "nnz": 48137,
+   "spd": false,
+   "condition": 35100000000.0,
+   "supplied_loads": 1,
+   "sha256": "619493c91a79bbadffa4160e4bd7aefb690be0b61fd18286bbf84823c5cf7e77"
+  },
+  {
+   "group": "Botonakis",
+   "name": "FEM_3D_thermal1",
+   "kind": "thermal problem",
+   "split": "test",
+   "n": 17880,
+   "nnz": 430740,
+   "spd": false,
+   "condition": 1570.0,
+   "supplied_loads": 0,
+   "sha256": "7f901d5b2fcebd821850d898a8ad06b2c1c1d0d12ad19fa420e9bcf68d0903ac"
+  },
+  {
+   "group": "Brunetiere",
+   "name": "thermal",
+   "kind": "thermal problem",
+   "split": "test",
+   "n": 3456,
+   "nnz": 66528,
+   "spd": false,
+   "condition": 15.8,
+   "supplied_loads": 0,
+   "sha256": "e39b6ff33334db95faf6291451b79d3adfaa35a63b54dc22dc903bb0a8e10edd"
+  },
+  {
+   "group": "CPM",
+   "name": "cz2548",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 2548,
+   "nnz": 25674,
+   "spd": false,
+   "condition": 179000000.0,
+   "supplied_loads": 0,
+   "sha256": "e7839de080a319daeee22719db4ee9d2fdf0f6c5c81277600d60037b1af38907"
+  },
+  {
+   "group": "CPM",
+   "name": "cz20468",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 20468,
+   "nnz": 206076,
+   "spd": false,
+   "condition": 89700000000.0,
+   "supplied_loads": 0,
+   "sha256": "9cd995a9af3d768ca05cd5f88cbba051b3723c72c1023d74730813e66978af6b"
+  },
+  {
+   "group": "CPM",
+   "name": "cz10228",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 10228,
+   "nnz": 102876,
+   "spd": false,
+   "condition": 11200000000.0,
+   "supplied_loads": 0,
+   "sha256": "eb7df6302572a0c5077ec0e1061670d7f5f42467408103bc849d4a1257512622"
+  },
+  {
+   "group": "CPM",
+   "name": "cz5108",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 5108,
+   "nnz": 51412,
+   "spd": false,
+   "condition": 1410000000.0,
+   "supplied_loads": 0,
+   "sha256": "7c55ed587c7811b08251af7af011da30ed0b297da45b4b7543c57bd6992d0219"
+  },
+  {
+   "group": "Cannizzo",
+   "name": "sts4098",
+   "kind": "structural problem",
+   "split": "test",
+   "n": 4098,
+   "nnz": 72356,
+   "spd": true,
+   "condition": 444000000.0,
+   "supplied_loads": 1,
+   "sha256": "146a68b8eb1d7502f1c57bf09e6f78124908ad3cd50e5f6e17507d8cf9493ed4"
+  },
+  {
+   "group": "Cylshell",
+   "name": "s3rmt3m3",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 5357,
+   "nnz": 207123,
+   "spd": true,
+   "condition": 44100000000.0,
+   "supplied_loads": 0,
+   "sha256": "e897859d9a6078ff71c80fbed54b954dc14e22a6f33a8d684906e9fc807e3119"
+  },
+  {
+   "group": "Cylshell",
+   "name": "s2rmt3m1",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 5489,
+   "nnz": 217681,
+   "spd": true,
+   "condition": 483000000.0,
+   "supplied_loads": 0,
+   "sha256": "a9db92509d547bd671178f0ce0c2ccf105e35361a346967aaf2ec7101a1a4873"
+  },
+  {
+   "group": "Cylshell",
+   "name": "s2rmq4m1",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 5489,
+   "nnz": 263351,
+   "spd": true,
+   "condition": 322000000.0,
+   "supplied_loads": 0,
+   "sha256": "09e08a9e8b2339a0755193a12f62cf7e46c1ae19c3f16827df790f9c89b09021"
+  },
+  {
+   "group": "Cylshell",
+   "name": "s3rmt3m1",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 5489,
+   "nnz": 217669,
+   "spd": true,
+   "condition": 45600000000.0,
+   "supplied_loads": 0,
+   "sha256": "05cae402244d3d6533921679a184fc9c4c215e2e7b0d939d484f0d1cbae9283c"
+  },
+  {
+   "group": "Engwirda",
+   "name": "airfoil_2d",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 14214,
+   "nnz": 259688,
+   "spd": false,
+   "condition": 68700000.0,
+   "supplied_loads": 0,
+   "sha256": "7fa61a8016f59c81ce2176db3c37379557415663868af0a6a8fc26a5ea14d389"
+  },
+  {
+   "group": "FEMLAB",
+   "name": "poisson3Da",
+   "kind": "computational fluid dynamics problem",
+   "split": "test",
+   "n": 13514,
+   "nnz": 352762,
+   "spd": false,
+   "condition": 7950.0,
+   "supplied_loads": 1,
+   "sha256": "cded545a2947fa67f5b9d5bc3787506eeb6fd9816adcc9b474d5ae7e9033f607"
+  },
+  {
+   "group": "FEMLAB",
+   "name": "sme3Da",
+   "kind": "structural problem",
+   "split": "test",
+   "n": 12504,
+   "nnz": 874887,
+   "spd": false,
+   "condition": 171000000.0,
+   "supplied_loads": 1,
+   "sha256": "b1bfe2f7430a98b8598eba3249b8d5a9ca2ee0068eed3c1f9aa0aa5b328cd46e"
+  },
+  {
+   "group": "FIDAP",
+   "name": "ex7",
+   "kind": "computational fluid dynamics problem",
+   "split": "test",
+   "n": 1633,
+   "nnz": 46626,
+   "spd": false,
+   "condition": 193000000000.0,
+   "supplied_loads": 0,
+   "sha256": "0c08e54a181d9a03047187eaa828895557db1b26a431ce0bc87d64f2d574137b"
+  },
+  {
+   "group": "FIDAP",
+   "name": "ex20",
+   "kind": "computational fluid dynamics problem",
+   "split": "test",
+   "n": 2203,
+   "nnz": 67830,
+   "spd": false,
+   "condition": 589000000.0,
+   "supplied_loads": 0,
+   "sha256": "d777373b041317a7bfc7b0fa37624c7b01e5ebfe784c09001c2a7785a5414999"
+  },
+  {
+   "group": "FIDAP",
+   "name": "ex4",
+   "kind": "computational fluid dynamics problem",
+   "split": "test",
+   "n": 1601,
+   "nnz": 31849,
+   "spd": false,
+   "condition": 5040.0,
+   "supplied_loads": 0,
+   "sha256": "853e8b0401d56d224263530d969978ad9d123c4619ff579cec8821ae46cf7e38"
+  },
+  {
+   "group": "FIDAP",
+   "name": "ex10",
+   "kind": "computational fluid dynamics problem",
+   "split": "test",
+   "n": 2410,
+   "nnz": 54840,
+   "spd": true,
+   "condition": 2060000000000.0,
+   "supplied_loads": 0,
+   "sha256": "6151ba66613b4bd4a62650f961a7620d91d39fce9eb63b2428ab1724ddad9d41"
+  },
+  {
+   "group": "Fluorem",
+   "name": "GT01R",
+   "kind": "computational fluid dynamics problem",
+   "split": "test",
+   "n": 7980,
+   "nnz": 430909,
+   "spd": false,
+   "condition": 65800000.0,
+   "supplied_loads": 1,
+   "sha256": "223c7a6a949dd2c4093dc5a8879320d3d3d58002ded8d8bccce1a83f297137d7"
+  },
+  {
+   "group": "Fluorem",
+   "name": "DK01R",
+   "kind": "computational fluid dynamics problem",
+   "split": "test",
+   "n": 903,
+   "nnz": 11766,
+   "spd": false,
+   "condition": 278000000.0,
+   "supplied_loads": 1,
+   "sha256": "af951bce390f70ad849f2b1b3a503ad2cea57546287f62c80fdda312286648e4"
+  },
+  {
+   "group": "GHS_indef",
+   "name": "mario001",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 38434,
+   "nnz": 204912,
+   "spd": false,
+   "condition": 31900.0,
+   "supplied_loads": 0,
+   "sha256": "96e6d3055c8cf6e5158c47d1f8c2ba30a54dba95b95d61f5b410984d7e0a5e78"
+  },
+  {
+   "group": "GHS_indef",
+   "name": "bratu3d",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 27792,
+   "nnz": 173796,
+   "spd": false,
+   "condition": 1160.0,
+   "supplied_loads": 1,
+   "sha256": "dded7497febf88247f798bc30d39cac92136244b8ebf29ec23fdd76c15f6def0"
+  },
+  {
+   "group": "Garon",
+   "name": "garon1",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 3175,
+   "nnz": 84723,
+   "spd": false,
+   "condition": 14600000.0,
+   "supplied_loads": 0,
+   "sha256": "93b7ebc2e444dbc6fec778ad26e64f4de61e9b45a144164e76163832ccf89ea3"
+  },
+  {
+   "group": "Garon",
+   "name": "garon2",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 13535,
+   "nnz": 373235,
+   "spd": false,
+   "condition": 95400000.0,
+   "supplied_loads": 0,
+   "sha256": "926508040e083b702b442701ea3009e5fe3e5d4fe5c17dd94d576c31578d1fd2"
+  },
+  {
+   "group": "Goodwin",
+   "name": "goodwin",
+   "kind": "computational fluid dynamics problem",
+   "split": "test",
+   "n": 7320,
+   "nnz": 324772,
+   "spd": false,
+   "condition": 31600000000.0,
+   "supplied_loads": 0,
+   "sha256": "1d384e54cacfb3d8e3c06226ff7d2c879ee6390ff894fa092df22ae680f29061"
+  },
+  {
+   "group": "Goodwin",
+   "name": "Goodwin_013",
+   "kind": "computational fluid dynamics",
+   "split": "test",
+   "n": 1965,
+   "nnz": 56069,
+   "spd": false,
+   "condition": 88300.0,
+   "supplied_loads": 0,
+   "sha256": "ecc22d45cf94785cffc6846048c3eca8813b705e387e707d80701b03bb1535b5"
+  },
+  {
+   "group": "Goodwin",
+   "name": "Goodwin_040",
+   "kind": "computational fluid dynamics",
+   "split": "test",
+   "n": 17922,
+   "nnz": 561677,
+   "spd": false,
+   "condition": 2530000.0,
+   "supplied_loads": 0,
+   "sha256": "af90a684723d9edd3a1d7dfcb9f49d255b5ae466bdfb61c28729dc52842e6082"
+  },
+  {
+   "group": "Goodwin",
+   "name": "Goodwin_010",
+   "kind": "computational fluid dynamics",
+   "split": "test",
+   "n": 1182,
+   "nnz": 32282,
+   "spd": false,
+   "condition": 40700.0,
+   "supplied_loads": 0,
+   "sha256": "acc57a48690028ac98cf730b382da0a4df87f188d6b990004cec90a387250e0a"
+  },
+  {
+   "group": "Grund",
+   "name": "meg4",
+   "kind": "circuit simulation problem",
+   "split": "val",
+   "n": 5860,
+   "nnz": 25258,
+   "spd": false,
+   "condition": 41900000000.0,
+   "supplied_loads": 0,
+   "sha256": "c7a31efe915780c5915e028ae7866b1ef19149fd902465384d46cc05b248ce21"
+  },
+  {
+   "group": "HB",
+   "name": "bcsstm12",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 1473,
+   "nnz": 19659,
+   "spd": true,
+   "condition": 888000.0,
+   "supplied_loads": 0,
+   "sha256": "0b7106b74668b8bc33da54658e5304de5529eb429645c76c021a090d3aaa1bf0"
+  },
+  {
+   "group": "HB",
+   "name": "bcsstk13",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 2003,
+   "nnz": 83883,
+   "spd": true,
+   "condition": 45700000000.0,
+   "supplied_loads": 0,
+   "sha256": "8a100114d7a05226b82fe5107018ebe021c4f3fe5dd600022d744d00dab3572b"
+  },
+  {
+   "group": "HB",
+   "name": "bcsstk19",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 817,
+   "nnz": 6853,
+   "spd": true,
+   "condition": 281000000000.0,
+   "supplied_loads": 0,
+   "sha256": "20c12bcaec5c6110b2ee310b7cf418c0e032194849a6586cd1cbe87571702514"
+  },
+  {
+   "group": "HB",
+   "name": "west0479",
+   "kind": "chemical process simulation problem",
+   "split": "train",
+   "n": 479,
+   "nnz": 1888,
+   "spd": false,
+   "condition": 1420000000000.0,
+   "supplied_loads": 0,
+   "sha256": "7e9cc5468c9eac2430a169a31847124f52affc39fafeaf4307b93387279a5bb2"
+  },
+  {
+   "group": "HB",
+   "name": "orsirr_2",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 886,
+   "nnz": 5970,
+   "spd": false,
+   "condition": 167000.0,
+   "supplied_loads": 0,
+   "sha256": "7b6592c16181a3338d3b5ab777572f19f689d4c893440f148053c825502668a7"
+  },
+  {
+   "group": "HB",
+   "name": "bcsstk21",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 3600,
+   "nnz": 26600,
+   "spd": true,
+   "condition": 45000000.0,
+   "supplied_loads": 0,
+   "sha256": "643931f4fa238e3f092f878ccae3bec7db316016ec0f7c8c37877973bea5034d"
+  },
+  {
+   "group": "HB",
+   "name": "west1505",
+   "kind": "chemical process simulation problem",
+   "split": "train",
+   "n": 1505,
+   "nnz": 5414,
+   "spd": false,
+   "condition": 9010000000000.0,
+   "supplied_loads": 0,
+   "sha256": "31bace572f45d15850ee3df904780e58d03e58bfb92f718ac9f937a7c04ece98"
+  },
+  {
+   "group": "HB",
+   "name": "bcsstm24",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 3562,
+   "nnz": 3562,
+   "spd": true,
+   "condition": 18100000000000.0,
+   "supplied_loads": 0,
+   "sha256": "d9be03eb644de53ceb00d73beb0226f7962702c651185159ad466c48c60ddb66"
+  },
+  {
+   "group": "HB",
+   "name": "impcol_d",
+   "kind": "chemical process simulation problem",
+   "split": "train",
+   "n": 425,
+   "nnz": 1255,
+   "spd": false,
+   "condition": 1880.0,
+   "supplied_loads": 0,
+   "sha256": "9f89e62b77de95fa64dbe24de5061a06041c70a3075fe37f32d4e7ff1a6975f5"
+  },
+  {
+   "group": "HB",
+   "name": "bcsstm26",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 1922,
+   "nnz": 1922,
+   "spd": true,
+   "condition": 262000.0,
+   "supplied_loads": 0,
+   "sha256": "b859f2e5edd6bd555641257ef2befc9cf6095d0a7ca6ffb9ee07a296ba0d69fa"
+  },
+  {
+   "group": "HB",
+   "name": "sherman2",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 1080,
+   "nnz": 23094,
+   "spd": false,
+   "condition": 1420000000000.0,
+   "supplied_loads": 1,
+   "sha256": "2a52d2fb1088dd6c70fd92ec55c62fa3f959ce4ff68949aba84e58f04604de26"
+  },
+  {
+   "group": "HB",
+   "name": "bcsstm08",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 1074,
+   "nnz": 1074,
+   "spd": true,
+   "condition": 8270000.0,
+   "supplied_loads": 0,
+   "sha256": "e7d67cf37132ca51b1a281f498c0dfd5060a058be67c36c6e1d7db4ddb2ac9a7"
+  },
+  {
+   "group": "HB",
+   "name": "gr_30_30",
+   "kind": "2D/3D problem",
+   "split": "train",
+   "n": 900,
+   "nnz": 7744,
+   "spd": true,
+   "condition": 377.0,
+   "supplied_loads": 0,
+   "sha256": "80f8694a3feba713c4a3965b13c0c0b2b96450e2d8901ccd0ef3061baef14cc5"
+  },
+  {
+   "group": "HB",
+   "name": "bcsstm11",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 1473,
+   "nnz": 1473,
+   "spd": true,
+   "condition": 118000.0,
+   "supplied_loads": 0,
+   "sha256": "ca5e8e0fa0120713a055e57b4c80d9432e06cf6b0e42fada115444444deffb03"
+  },
+  {
+   "group": "HVDC",
+   "name": "hvdc1",
+   "kind": "power network problem",
+   "split": "test",
+   "n": 24842,
+   "nnz": 158426,
+   "spd": false,
+   "condition": 261000000.0,
+   "supplied_loads": 1,
+   "sha256": "f44fe21ba2ab090943e7726854bbc212984a33cc0fdaf4a3c639f25ea3681ab9"
+  },
+  {
+   "group": "Hamm",
+   "name": "add32",
+   "kind": "circuit simulation problem",
+   "split": "train",
+   "n": 4960,
+   "nnz": 19848,
+   "spd": false,
+   "condition": 213.0,
+   "supplied_loads": 1,
+   "sha256": "6833acc70604a20962e81999d8bdd63f3d0dd78740d073532cceee5092a5068d"
+  },
+  {
+   "group": "Hamm",
+   "name": "add20",
+   "kind": "circuit simulation problem",
+   "split": "train",
+   "n": 2395,
+   "nnz": 13151,
+   "spd": false,
+   "condition": 17600.0,
+   "supplied_loads": 1,
+   "sha256": "c838e182579bad089ba6d7df8353d6a99ea27e8712ac0a4e594bd523b1806626"
+  },
+  {
+   "group": "Hamm",
+   "name": "memplus",
+   "kind": "circuit simulation problem",
+   "split": "train",
+   "n": 17758,
+   "nnz": 99147,
+   "spd": false,
+   "condition": 267000.0,
+   "supplied_loads": 1,
+   "sha256": "5a96dfa40b75614a0ca348fe2338c8af32d96e024a7b71a9354231e8df4dfd62"
+  },
+  {
+   "group": "Hamrle",
+   "name": "Hamrle2",
+   "kind": "circuit simulation problem",
+   "split": "train",
+   "n": 5952,
+   "nnz": 22162,
+   "spd": false,
+   "condition": 354000.0,
+   "supplied_loads": 1,
+   "sha256": "0d6fe3d40539557301373693bcf393fc42f89f3acaa15a84b2dbf345c40c08cf"
+  },
+  {
+   "group": "Hohn",
+   "name": "sinc18",
+   "kind": "materials problem",
+   "split": "test",
+   "n": 16428,
+   "nnz": 948696,
+   "spd": false,
+   "condition": 41600000000000.0,
+   "supplied_loads": 1,
+   "sha256": "05d468ebed9f3d970ca37b0f3890527fc45e2344d157865ffa4c7d0236c36b62"
+  },
+  {
+   "group": "Hohn",
+   "name": "fd12",
+   "kind": "materials problem",
+   "split": "test",
+   "n": 7500,
+   "nnz": 28462,
+   "spd": false,
+   "condition": 2290000000000.0,
+   "supplied_loads": 1,
+   "sha256": "b302b81686d13cd7174b25dbd66d8e8e22a16af717171df85ccfdcb2a4d95f64"
+  },
+  {
+   "group": "Hohn",
+   "name": "sinc12",
+   "kind": "materials problem",
+   "split": "test",
+   "n": 7500,
+   "nnz": 283992,
+   "spd": false,
+   "condition": 565000000000.0,
+   "supplied_loads": 1,
+   "sha256": "5442bcdaabd25184fa732ef1f152243470a0a66251f6de8944ed664d482ab118"
+  },
+  {
+   "group": "Hohn",
+   "name": "fd15",
+   "kind": "materials problem",
+   "split": "test",
+   "n": 11532,
+   "nnz": 44206,
+   "spd": false,
+   "condition": 5880000000000.0,
+   "supplied_loads": 1,
+   "sha256": "06bb7875c74b293007bfdc1a838185b8b2d01e05b634ddbefb7de2d0bfcefdbc"
+  },
+  {
+   "group": "IBM_Austin",
+   "name": "coupled",
+   "kind": "circuit simulation problem",
+   "split": "test",
+   "n": 11341,
+   "nnz": 97193,
+   "spd": false,
+   "condition": 1480000.0,
+   "supplied_loads": 0,
+   "sha256": "9183e1037380f64ebe71ce936b04436ce582046a1544fa34279130407ab38163"
+  },
+  {
+   "group": "IPSO",
+   "name": "TSC_OPF_300",
+   "kind": "power network problem",
+   "split": "test",
+   "n": 9774,
+   "nnz": 820783,
+   "spd": false,
+   "condition": 2640000000.0,
+   "supplied_loads": 1,
+   "sha256": "d5a1eb7b534b074b391be5c6fa8bf1e069ed24fdb2f78da7c2c67aefe19aad82"
+  },
+  {
+   "group": "IPSO",
+   "name": "OPF_6000",
+   "kind": "power network problem",
+   "split": "test",
+   "n": 29902,
+   "nnz": 274697,
+   "spd": false,
+   "condition": 397000000000.0,
+   "supplied_loads": 1,
+   "sha256": "0c09ba95837fb6a7994e515d2af8fbe6ac50426ccdbb87aa139d681c8dbc48d0"
+  },
+  {
+   "group": "IPSO",
+   "name": "OPF_3754",
+   "kind": "power network problem",
+   "split": "test",
+   "n": 15435,
+   "nnz": 141478,
+   "spd": false,
+   "condition": 2990000000.0,
+   "supplied_loads": 1,
+   "sha256": "2252c39a034d50e04181e42997028971ded23cfa3c5cbbd5023bf82674fe65a9"
+  },
+  {
+   "group": "Langemyr",
+   "name": "comsol",
+   "kind": "structural problem",
+   "split": "test",
+   "n": 1500,
+   "nnz": 97645,
+   "spd": false,
+   "condition": 6850000.0,
+   "supplied_loads": 1,
+   "sha256": "d54918651c3891689b78bfc23a6f1f0afec94483d7a718791a93a8b58b8fe8be"
+  },
+  {
+   "group": "LeGresley",
+   "name": "LeGresley_2508",
+   "kind": "power network problem",
+   "split": "val",
+   "n": 2508,
+   "nnz": 16727,
+   "spd": false,
+   "condition": 272000000.0,
+   "supplied_loads": 1,
+   "sha256": "6d8d68974f095bc201f3cc9299b5f7c17920bedd62d986c02e4b10b2055699bd"
+  },
+  {
+   "group": "LeGresley",
+   "name": "LeGresley_4908",
+   "kind": "power network problem",
+   "split": "val",
+   "n": 4908,
+   "nnz": 30482,
+   "spd": false,
+   "condition": 404000000.0,
+   "supplied_loads": 1,
+   "sha256": "992b7daff9b7b1eb14a3ed6555f24168e5df2161c6419ca52027111bea990b21"
+  },
+  {
+   "group": "LiuWenzhuo",
+   "name": "powersim",
+   "kind": "power network problem",
+   "split": "test",
+   "n": 15838,
+   "nnz": 64424,
+   "spd": false,
+   "condition": 687000000.0,
+   "supplied_loads": 1,
+   "sha256": "f354ecc75e430e38d4f7a31f4052ca796481405bde83bb3b4f318cd7f683db21"
+  },
+  {
+   "group": "MKS",
+   "name": "fp",
+   "kind": "electromagnetics problem",
+   "split": "train",
+   "n": 7548,
+   "nnz": 834222,
+   "spd": false,
+   "condition": 8290000000000.0,
+   "supplied_loads": 0,
+   "sha256": "263bc208422086d83333538cbd6c2ec962990981cb8330c5184a53ad186b28bf"
+  },
+  {
+   "group": "Mallya",
+   "name": "lhr04c",
+   "kind": "chemical process simulation problem",
+   "split": "test",
+   "n": 4101,
+   "nnz": 82682,
+   "spd": false,
+   "condition": 14400000000000.0,
+   "supplied_loads": 0,
+   "sha256": "79e7dba48ab03215dc9ce96f98c6fa55abc078c246c6ea5e265b99fe1a19c167"
+  },
+  {
+   "group": "MathWorks",
+   "name": "Kuu",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 7102,
+   "nnz": 340200,
+   "spd": true,
+   "condition": 32600.0,
+   "supplied_loads": 0,
+   "sha256": "47d52cf99364fddfbf7a12692ca807c4a0af8d05860d3ec3f4d148b42ae412d8"
+  },
+  {
+   "group": "MathWorks",
+   "name": "Muu",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 7102,
+   "nnz": 170134,
+   "spd": true,
+   "condition": 155.0,
+   "supplied_loads": 0,
+   "sha256": "5c3134fee3296f93e1c3b22f3f58a266e11f7a4d651000f2f90fd8d1cef658ed"
+  },
+  {
+   "group": "Morandini",
+   "name": "rotor2",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 791,
+   "nnz": 10685,
+   "spd": false,
+   "condition": 10000000000000.0,
+   "supplied_loads": 0,
+   "sha256": "bb743c66305c612fafaaa5fa491c7e2c51a7f75a08c83dcbe5210f3fe5354171"
+  },
+  {
+   "group": "Nasa",
+   "name": "nasa2146",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 2146,
+   "nnz": 72250,
+   "spd": true,
+   "condition": 3890.0,
+   "supplied_loads": 1,
+   "sha256": "e68bfe3ad655ce95b34f6dc5635629c5fb90821b1f0c42089664a46a88e9eb51"
+  },
+  {
+   "group": "Nasa",
+   "name": "nasa2910",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 2910,
+   "nnz": 174296,
+   "spd": true,
+   "condition": 17600000.0,
+   "supplied_loads": 1,
+   "sha256": "457b4d58b008f691e2c3541225f217c145f9c1495394d2ca048e364c3dd4672b"
+  },
+  {
+   "group": "Nasa",
+   "name": "nasa4704",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 4704,
+   "nnz": 104756,
+   "spd": true,
+   "condition": 157000000.0,
+   "supplied_loads": 1,
+   "sha256": "f4170dd3d10a7ae027c17373cb09d8bf44e674f11ba2455b7272c22c93f5b7a4"
+  },
+  {
+   "group": "Nasa",
+   "name": "nasa1824",
+   "kind": "structural problem",
+   "split": "train",
+   "n": 1824,
+   "nnz": 39208,
+   "spd": true,
+   "condition": 6630000.0,
+   "supplied_loads": 1,
+   "sha256": "acd52c5949cd50f21932f58985eebdd84bc74c1aecf7b51d2ee6d6e96cfc48cc"
+  },
+  {
+   "group": "Norris",
+   "name": "fv3",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 9801,
+   "nnz": 87025,
+   "spd": true,
+   "condition": 4420.0,
+   "supplied_loads": 0,
+   "sha256": "d7702ab973d15f2f99b559857fafd60c174dcc9d8d809e2a35637fe81ab321d1"
+  },
+  {
+   "group": "Norris",
+   "name": "fv1",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 9604,
+   "nnz": 85264,
+   "spd": true,
+   "condition": 12.8,
+   "supplied_loads": 0,
+   "sha256": "b485ef8bd029abaf1635c854658eaac33468c54eac776f26253544b31274cd0c"
+  },
+  {
+   "group": "Norris",
+   "name": "lung1",
+   "kind": "computational fluid dynamics problem",
+   "split": "test",
+   "n": 1650,
+   "nnz": 7419,
+   "spd": false,
+   "condition": 5630000000000.0,
+   "supplied_loads": 0,
+   "sha256": "f2da3fa62a823aea5c9f0b4d21154c336015daf5407b9a126e357281795248f8"
+  },
+  {
+   "group": "Norris",
+   "name": "fv2",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 9801,
+   "nnz": 87025,
+   "spd": true,
+   "condition": 12.8,
+   "supplied_loads": 0,
+   "sha256": "1d79a3487dd7389c21cea7d750815ad97a313101dfbcbe5e399f4b5ec6d775f7"
+  },
+  {
+   "group": "Oberwolfach",
+   "name": "chipcool0",
+   "kind": "model reduction problem",
+   "split": "val",
+   "n": 20082,
+   "nnz": 281150,
+   "spd": false,
+   "condition": 17500000.0,
+   "supplied_loads": 0,
+   "sha256": "69b1d07f939bab338b95bf792be560c315893c280b0f2174d79648b5410e9486"
+  },
+  {
+   "group": "Oberwolfach",
+   "name": "inlet",
+   "kind": "model reduction problem",
+   "split": "val",
+   "n": 11730,
+   "nnz": 328323,
+   "spd": false,
+   "condition": 16500000.0,
+   "supplied_loads": 0,
+   "sha256": "af044f93f596ba877c3ad1ab9442bfe624a3afc57fdcd11fd5e97708f376f40c"
+  },
+  {
+   "group": "Oberwolfach",
+   "name": "rail_1357",
+   "kind": "model reduction problem",
+   "split": "val",
+   "n": 1357,
+   "nnz": 8985,
+   "spd": false,
+   "condition": 22300.0,
+   "supplied_loads": 0,
+   "sha256": "bb504bff4722257055185e1aad1160d3b9e149418994ea340af727bb49a6f611"
+  },
+  {
+   "group": "Pothen",
+   "name": "bodyy6",
+   "kind": "structural problem",
+   "split": "test",
+   "n": 19366,
+   "nnz": 134208,
+   "spd": true,
+   "condition": 98000.0,
+   "supplied_loads": 0,
+   "sha256": "c7564bc85a1d9ced3f77fe4691870af781afa3806a2d9d1b95c8bad33e863f87"
+  },
+  {
+   "group": "Pothen",
+   "name": "bodyy4",
+   "kind": "structural problem",
+   "split": "test",
+   "n": 17546,
+   "nnz": 121550,
+   "spd": true,
+   "condition": 1020.0,
+   "supplied_loads": 0,
+   "sha256": "7d5d390dc8a8870406022a46adf3e9a49a0b26283e225a85f203fd2c40d35e6b"
+  },
+  {
+   "group": "Pothen",
+   "name": "bodyy5",
+   "kind": "structural problem",
+   "split": "test",
+   "n": 18589,
+   "nnz": 128853,
+   "spd": true,
+   "condition": 9980.0,
+   "supplied_loads": 0,
+   "sha256": "1c3324ef96cc348d82767b269465b59906978bed6d38cb51d62eb0229f33f9c6"
+  },
+  {
+   "group": "Quaglino",
+   "name": "viscoplastic1",
+   "kind": "materials problem",
+   "split": "val",
+   "n": 4326,
+   "nnz": 61166,
+   "spd": false,
+   "condition": 118000.0,
+   "supplied_loads": 1,
+   "sha256": "57f45219f4bd7e8a0e700e5d99358151110299deaedd826e38ea1d9bd4a9cf88"
+  },
+  {
+   "group": "Quaglino",
+   "name": "viscoplastic2",
+   "kind": "materials problem",
+   "split": "val",
+   "n": 32769,
+   "nnz": 381326,
+   "spd": false,
+   "condition": 156000.0,
+   "supplied_loads": 1,
+   "sha256": "4ea9cbff45ba76aff5b4c9cb577202a540d1b36cd6fe511827058e4a39c48ee6"
+  },
+  {
+   "group": "Rajat",
+   "name": "rajat13",
+   "kind": "circuit simulation problem",
+   "split": "train",
+   "n": 7598,
+   "nnz": 48762,
+   "spd": false,
+   "condition": 144000000000.0,
+   "supplied_loads": 0,
+   "sha256": "3ca002d695f7cc450f85b96b4d358d63f3a79bafd0763d78a399f5657a06b2a2"
+  },
+  {
+   "group": "Rajat",
+   "name": "rajat15",
+   "kind": "circuit simulation problem",
+   "split": "train",
+   "n": 37261,
+   "nnz": 443573,
+   "spd": false,
+   "condition": 22500000000.0,
+   "supplied_loads": 0,
+   "sha256": "e01300ff5faa7a61c1a1ac9ae41e5866210d81f6e36f9972c40337bd0b638e8b"
+  },
+  {
+   "group": "Rajat",
+   "name": "rajat03",
+   "kind": "circuit simulation problem",
+   "split": "train",
+   "n": 7602,
+   "nnz": 32653,
+   "spd": false,
+   "condition": 24800000.0,
+   "supplied_loads": 0,
+   "sha256": "cd687617ea4b49b50f7ff0aa2d8a978c0142c0fed8ff446a4c938ee23992d982"
+  },
+  {
+   "group": "Rajat",
+   "name": "rajat04",
+   "kind": "circuit simulation problem",
+   "split": "train",
+   "n": 1041,
+   "nnz": 8725,
+   "spd": false,
+   "condition": 286000000.0,
+   "supplied_loads": 0,
+   "sha256": "c606ef25cd0cc93c97d48245e06e706dd32f6033ae1d4ad0be0d644418a1ec21"
+  },
+  {
+   "group": "Rajat",
+   "name": "rajat19",
+   "kind": "circuit simulation problem",
+   "split": "train",
+   "n": 1157,
+   "nnz": 3699,
+   "spd": false,
+   "condition": 91700000000.0,
+   "supplied_loads": 0,
+   "sha256": "7dbddf59286522f2d1dda8a3c582445e09da82186f55059e4658958aebcbd550"
+  },
+  {
+   "group": "Rajat",
+   "name": "rajat12",
+   "kind": "circuit simulation problem",
+   "split": "train",
+   "n": 1879,
+   "nnz": 12818,
+   "spd": false,
+   "condition": 2130000.0,
+   "supplied_loads": 0,
+   "sha256": "c79d31933f21e6c15e9bfe26e784120556c726996d49103717128d6ed6b72a42"
+  },
+  {
+   "group": "Sandia",
+   "name": "oscil_trans_01",
+   "kind": "circuit simulation problem",
+   "split": "test",
+   "n": 430,
+   "nnz": 1614,
+   "spd": false,
+   "condition": 124000000000.0,
+   "supplied_loads": 1,
+   "sha256": "dd98ba88db70a14a70f08f71676c679ff443cae1e49512c5f871bb161f155b42"
+  },
+  {
+   "group": "Shen",
+   "name": "e40r0100",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 17281,
+   "nnz": 553562,
+   "spd": false,
+   "condition": 219000000.0,
+   "supplied_loads": 0,
+   "sha256": "0fb658d47d683b3789aaded43b83a6101ee4f1489cf160a87b7e6182c3464b56"
+  },
+  {
+   "group": "Shen",
+   "name": "shermanACd",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 6136,
+   "nnz": 53329,
+   "spd": false,
+   "condition": 8430000.0,
+   "supplied_loads": 0,
+   "sha256": "5cecbfb3b4aca2613ec194844a836d94dfb02eaec9d9bb107304f5f40b495b3f"
+  },
+  {
+   "group": "Shen",
+   "name": "shermanACa",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 3432,
+   "nnz": 25220,
+   "spd": false,
+   "condition": 1950000.0,
+   "supplied_loads": 0,
+   "sha256": "4de7f37dde83b237d5ad335418e74c4773886e10d864f87cc7e72ea79359e927"
+  },
+  {
+   "group": "Shen",
+   "name": "shermanACb",
+   "kind": "2D/3D problem",
+   "split": "test",
+   "n": 18510,
+   "nnz": 145149,
+   "spd": false,
+   "condition": 18800000.0,
+   "supplied_loads": 0,
+   "sha256": "da4c3f0b69b90a44f9e8b38d94850a0d303f483179d9711ccd594a1792725920"
+  },
+  {
+   "group": "Szczerba",
+   "name": "Ill_Stokes",
+   "kind": "computational fluid dynamics problem",
+   "split": "train",
+   "n": 20896,
+   "nnz": 191368,
+   "spd": false,
+   "condition": 4800000000.0,
+   "supplied_loads": 1,
+   "sha256": "fac3c38fab729e88bf52e3c307d1171ad1532ccfb5861f4ec7eb8d93ac96583f"
+  },
+  {
+   "group": "TAMU_SmartGridCenter",
+   "name": "ACTIVSg2000",
+   "kind": "power network problem",
+   "split": "val",
+   "n": 4000,
+   "nnz": 28505,
+   "spd": false,
+   "condition": 13800000.0,
+   "supplied_loads": 0,
+   "sha256": "c236779dd94b6a29ab931fe56bfab083353547d6fc8b5a902c673905289f02e1"
+  },
+  {
+   "group": "TAMU_SmartGridCenter",
+   "name": "ACTIVSg10K",
+   "kind": "power network problem",
+   "split": "val",
+   "n": 20000,
+   "nnz": 135888,
+   "spd": false,
+   "condition": 4030000000.0,
+   "supplied_loads": 0,
+   "sha256": "1958465bc848c44a115231a9614b1609ff0752b16d14d610d23516c5b8a5bce0"
+  },
+  {
+   "group": "TKK",
+   "name": "plbuckle",
+   "kind": "structural problem",
+   "split": "test",
+   "n": 1282,
+   "nnz": 30644,
+   "spd": true,
+   "condition": 4130000.0,
+   "supplied_loads": 0,
+   "sha256": "05d94fe863c86cfbe2018e8375767eb33f74e30dc6c9a981711aaab005105f8f"
+  },
+  {
+   "group": "TOKAMAK",
+   "name": "utm5940",
+   "kind": "electromagnetics problem",
+   "split": "test",
+   "n": 5940,
+   "nnz": 83842,
+   "spd": false,
+   "condition": 1770000000.0,
+   "supplied_loads": 1,
+   "sha256": "4b62c21e0304768b8fbb1c25816c86b504b7720a682d5951286801297dc5f245"
+  },
+  {
+   "group": "TOKAMAK",
+   "name": "utm1700b",
+   "kind": "electromagnetics problem",
+   "split": "test",
+   "n": 1700,
+   "nnz": 21509,
+   "spd": false,
+   "condition": 10200000.0,
+   "supplied_loads": 1,
+   "sha256": "07ccc4037bae0619c23562dbe0ae1a11748eeb0c002b4965e654caf6fc9ea0b9"
+  },
+  {
+   "group": "TOKAMAK",
+   "name": "utm3060",
+   "kind": "electromagnetics problem",
+   "split": "test",
+   "n": 3060,
+   "nnz": 42211,
+   "spd": false,
+   "condition": 39200000.0,
+   "supplied_loads": 1,
+   "sha256": "3c563e5ca83c10c03c6ba90ba0cf651eb4f34db7bff15fcd19b50b820a4a542a"
+  },
+  {
+   "group": "TSOPF",
+   "name": "TSOPF_RS_b162_c4",
+   "kind": "power network problem",
+   "split": "train",
+   "n": 20374,
+   "nnz": 812749,
+   "spd": false,
+   "condition": 306000000.0,
+   "supplied_loads": 49,
+   "sha256": "ffb850d5642f89cf428584f4c93fbd8ef176afa56cc9c217264fe0fd06285887"
+  },
+  {
+   "group": "TSOPF",
+   "name": "TSOPF_FS_b9_c6",
+   "kind": "power network problem",
+   "split": "train",
+   "n": 14454,
+   "nnz": 147972,
+   "spd": false,
+   "condition": 2580000000000.0,
+   "supplied_loads": 1,
+   "sha256": "6b6992d6c06848bc637466c84470f87ab9264c2ae24cd502f5d9ccb88a71e93d"
+  },
+  {
+   "group": "TSOPF",
+   "name": "TSOPF_RS_b162_c3",
+   "kind": "power network problem",
+   "split": "train",
+   "n": 15374,
+   "nnz": 610299,
+   "spd": false,
+   "condition": 306000000.0,
+   "supplied_loads": 49,
+   "sha256": "96576a619d0f122b4351daa06dc276fea922007e11a507702dbca905cadd3fba"
+  },
+  {
+   "group": "UTEP",
+   "name": "Dubcova1",
+   "kind": "2D/3D problem",
+   "split": "train",
+   "n": 16129,
+   "nnz": 253009,
+   "spd": true,
+   "condition": 2620.0,
+   "supplied_loads": 0,
+   "sha256": "d173f6452e390be53db9d359dd36b12c825da4d487305f0560bd15c7d96e523f"
+  },
+  {
+   "group": "Wang",
+   "name": "wang4",
+   "kind": "semiconductor device problem",
+   "split": "train",
+   "n": 26068,
+   "nnz": 177196,
+   "spd": false,
+   "condition": 49100.0,
+   "supplied_loads": 0,
+   "sha256": "ac512b095abc646a7075f57203ee0f38ab73262911579fbea247e2d95e7eb43b"
+  },
+  {
+   "group": "Wang",
+   "name": "wang3",
+   "kind": "semiconductor device problem",
+   "split": "train",
+   "n": 26064,
+   "nnz": 177168,
+   "spd": false,
+   "condition": 10700.0,
+   "supplied_loads": 1,
+   "sha256": "8c97606ed6fe8c0a77d08c8e50eae1a48e379325a432d917b6f77dd21eccba57"
+  },
+  {
+   "group": "YZhou",
+   "name": "circuit204",
+   "kind": "circuit simulation problem",
+   "split": "test",
+   "n": 1020,
+   "nnz": 5883,
+   "spd": false,
+   "condition": 5190000000.0,
+   "supplied_loads": 0,
+   "sha256": "0523963449b03cd18331ca8c124a982e076efb4dc382651c5e9b56a122744176"
+  },
+  {
+   "group": "Zhao",
+   "name": "Zhao1",
+   "kind": "electromagnetics problem",
+   "split": "test",
+   "n": 33861,
+   "nnz": 166453,
+   "spd": false,
+   "condition": 1360.0,
+   "supplied_loads": 0,
+   "sha256": "c049bfee3de1e49e5cca380adaa23a15c4cf2c27e08e95e0ff5ab2dbd5f73dc2"
+  },
+  {
+   "group": "Zhao",
+   "name": "Zhao2",
+   "kind": "electromagnetics problem",
+   "split": "test",
+   "n": 33861,
+   "nnz": 166453,
+   "spd": false,
+   "condition": 100000.0,
+   "supplied_loads": 0,
+   "sha256": "e29bb851ff740d5a7b0415490e3866d4f4e05db9c4b37607ff27516070f036a0"
+  },
+  {
+   "group": "Zitney",
+   "name": "extr1",
+   "kind": "chemical process simulation problem",
+   "split": "train",
+   "n": 2837,
+   "nnz": 10967,
+   "spd": false,
+   "condition": 5850000000000.0,
+   "supplied_loads": 0,
+   "sha256": "a59add2db0c441b5efa91fda6d9b607db8673845f596c1bc6ad7905778d6aee4"
+  },
+  {
+   "group": "Zitney",
+   "name": "rdist2",
+   "kind": "chemical process simulation problem",
+   "split": "train",
+   "n": 3198,
+   "nnz": 56834,
+   "spd": false,
+   "condition": 34400000.0,
+   "supplied_loads": 0,
+   "sha256": "60f24e73d6a8c747af6cba3c4273766b71c6254623629620ef220bf656fb7b3f"
+  },
+  {
+   "group": "Zitney",
+   "name": "rdist1",
+   "kind": "chemical process simulation problem",
+   "split": "train",
+   "n": 4134,
+   "nnz": 94408,
+   "spd": false,
+   "condition": 63600000.0,
+   "supplied_loads": 0,
+   "sha256": "b4c31d2d7b60141db2a559170f7bd7aa27881d7a88d4208f4683974a07699da7"
+  },
+  {
+   "group": "Zitney",
+   "name": "rdist3a",
+   "kind": "chemical process simulation problem",
+   "split": "train",
+   "n": 2398,
+   "nnz": 61896,
+   "spd": false,
+   "condition": 24300000.0,
+   "supplied_loads": 0,
+   "sha256": "acd0cb8d979f22e8025ebdbf763a51d21fb483a5020f06207ccfacce6151f860"
+  }
+ ],
+ "rejected": [
+  {
+   "group": "Bai",
+   "name": "cryg10000",
+   "reason": "ValueError: The matrix is numerically singular (condition 6.4e+20)."
+  },
+  {
+   "group": "Bai",
+   "name": "odepb400",
+   "reason": "RuntimeError: Factor is exactly singular"
+  },
+  {
+   "group": "Bai",
+   "name": "cryg2500",
+   "reason": "ValueError: The matrix is numerically singular (condition 4.1e+17)."
+  },
+  {
+   "group": "Bai",
+   "name": "qh768",
+   "reason": "ValueError: The matrix is numerically singular (condition 1.3e+17)."
+  },
+  {
+   "group": "Bindel",
+   "name": "ted_A_unscaled",
+   "reason": "ValueError: The matrix is numerically singular (condition 3.6e+17)."
+  },
+  {
+   "group": "Bodendiek",
+   "name": "CurlCurl_0",
+   "reason": "ValueError: The matrix is numerically singular (condition 8.5e+22)."
+  },
+  {
+   "group": "Boeing",
+   "name": "bcsstm37",
+   "reason": "RuntimeError: Factor is exactly singular"
+  },
+  {
+   "group": "Boeing",
+   "name": "crystk02",
+   "reason": "ValueError: The matrix is numerically singular (condition 1.3e+17)."
+  },
+  {
+   "group": "Brethour",
+   "name": "coater1",
+   "reason": "RuntimeError: Factor is exactly singular"
+  },
+  {
+   "group": "Brethour",
+   "name": "coater2",
+   "reason": "RuntimeError: Factor is exactly singular"
+  },
+  {
+   "group": "Cote",
+   "name": "vibrobox",
+   "reason": "ValueError: The matrix is numerically singular (condition 2.6e+19)."
+  },
+  {
+   "group": "Cunningham",
+   "name": "k3plates",
+   "reason": "ValueError: The matrix is numerically singular (condition 1.9e+19)."
+  },
+  {
+   "group": "Cunningham",
+   "name": "m3plates",
+   "reason": "RuntimeError: Factor is exactly singular"
+  },
+  {
+   "group": "FEMLAB",
+   "name": "problem1",
+   "reason": "ValueError: The matrix is numerically singular (condition 4.6e+17)."
+  },
+  {
+   "group": "GHS_indef",
+   "name": "bloweybl",
+   "reason": "RuntimeError: Factor is exactly singular"
+  },
+  {
+   "group": "GHS_indef",
+   "name": "aug2dc",
+   "reason": "RuntimeError: failed to factorize matrix at line 110 in file ../scipy/sparse/linalg/_dsolve/Su"
+  },
+  {
+   "group": "Graham",
+   "name": "graham1",
+   "reason": "ValueError: The matrix is numerically singular (condition 2.1e+14)."
+  },
+  {
+   "group": "Grueninger",
+   "name": "windtunnel_evap2d",
+   "reason": "ValueError: The matrix is numerically singular (condition 2.1e+15)."
+  },
+  {
+   "group": "Grund",
+   "name": "bayer07",
+   "reason": "ValueError: The matrix is numerically singular (condition 1.3e+27)."
+  },
+  {
+   "group": "Grund",
+   "name": "bayer04",
+   "reason": "ValueError: The matrix is numerically singular (condition 4.1e+21)."
+  },
+  {
+   "group": "Grund",
+   "name": "b_dyn",
+   "reason": "ValueError: The matrix is numerically singular (condition 6.1e+14)."
+  },
+  {
+   "group": "Guettel",
+   "name": "TEM27623",
+   "reason": "ValueError: The matrix is numerically singular (condition 2.3e+25)."
+  },
+  {
+   "group": "HB",
+   "name": "plat1919",
+   "reason": "ValueError: The matrix is numerically singular (condition 5.8e+18)."
+  },
+  {
+   "group": "HB",
+   "name": "lnsp3937",
+   "reason": "ValueError: The matrix is numerically singular (condition 9.9e+16)."
+  },
+  {
+   "group": "Mallya",
+   "name": "lhr17",
+   "reason": "ValueError: The matrix is numerically singular (condition 9.1e+36)."
+  },
+  {
+   "group": "Mallya",
+   "name": "lhr10c",
+   "reason": "ValueError: The matrix is numerically singular (condition 2.3e+14)."
+  },
+  {
+   "group": "Mallya",
+   "name": "lhr17c",
+   "reason": "ValueError: The matrix is numerically singular (condition 1.2e+15)."
+  },
+  {
+   "group": "Muite",
+   "name": "Chebyshev2",
+   "reason": "ValueError: The matrix is numerically singular (condition 6.7e+16)."
+  },
+  {
+   "group": "Muite",
+   "name": "Chebyshev3",
+   "reason": "ValueError: The matrix is numerically singular (condition 6.7e+20)."
+  },
+  {
+   "group": "Oberwolfach",
+   "name": "LFAT5000",
+   "reason": "ValueError: The matrix is numerically singular (condition 4.8e+17)."
+  },
+  {
+   "group": "Okunbor",
+   "name": "aft01",
+   "reason": "ValueError: The matrix is numerically singular (condition 9.4e+18)."
+  },
+  {
+   "group": "Puri",
+   "name": "ABACUS_shell_ud",
+   "reason": "ValueError: The matrix is numerically singular (condition 2.9e+16)."
+  },
+  {
+   "group": "Rajat",
+   "name": "rajat27",
+   "reason": "ValueError: The matrix is numerically singular (condition 2.0e+15)."
+  },
+  {
+   "group": "Rajat",
+   "name": "rajat22",
+   "reason": "ValueError: The matrix is numerically singular (condition 1.8e+15)."
+  },
+  {
+   "group": "Schenk_IBMSDS",
+   "name": "3D_28984_Tetra",
+   "reason": "ValueError: The matrix is numerically singular (condition 1.0e+42)."
+  },
+  {
+   "group": "Schenk_IBMSDS",
+   "name": "2D_27628_bjtcai",
+   "reason": "ValueError: The matrix is numerically singular (condition 6.5e+19)."
+  },
+  {
+   "group": "Schenk_ISEI",
+   "name": "igbt3",
+   "reason": "ValueError: The matrix is numerically singular (condition 4.5e+19)."
+  },
+  {
+   "group": "Schenk_ISEI",
+   "name": "nmos3",
+   "reason": "ValueError: The matrix is numerically singular (condition 1.1e+21)."
+  },
+  {
+   "group": "Shyy",
+   "name": "shyy41",
+   "reason": "ValueError: The matrix is numerically singular (condition 1.7e+34)."
+  },
+  {
+   "group": "Simon",
+   "name": "raefsky5",
+   "reason": "ValueError: The matrix is numerically singular (condition 4.8e+14)."
+  },
+  {
+   "group": "Simon",
+   "name": "raefsky6",
+   "reason": "ValueError: The matrix is numerically singular (condition 2.7e+16)."
+  },
+  {
+   "group": "TKK",
+   "name": "t520",
+   "reason": "RuntimeError: Factor is exactly singular"
+  },
+  {
+   "group": "TKK",
+   "name": "tube2",
+   "reason": "RuntimeError: Factor is exactly singular"
+  },
+  {
+   "group": "TKK",
+   "name": "cyl6",
+   "reason": "RuntimeError: Factor is exactly singular"
+  },
+  {
+   "group": "TSOPF",
+   "name": "TSOPF_FS_b39_c7",
+   "reason": "ValueError: The matrix is numerically singular (condition 1.0e+14)."
+  },
+  {
+   "group": "VanVelzen",
+   "name": "Zd_Jac2_db",
+   "reason": "ValueError: The matrix is numerically singular (condition 2.0e+19)."
+  },
+  {
+   "group": "VanVelzen",
+   "name": "Zd_Jac6_db",
+   "reason": "ValueError: The matrix is numerically singular (condition 2.0e+19)."
+  },
+  {
+   "group": "VanVelzen",
+   "name": "Zd_Jac3_db",
+   "reason": "ValueError: The matrix is numerically singular (condition 3.2e+19)."
+  },
+  {
+   "group": "VanVelzen",
+   "name": "std1_Jac2_db",
+   "reason": "ValueError: The matrix is numerically singular (condition 3.4e+22)."
+  }
+ ]
+}

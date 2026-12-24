@@ -19,6 +19,7 @@ from torch.utils.data import DataLoader, Dataset, Subset
 from scipy import sparse
 
 from data.graph_loader import ENCODINGS, EQUILIBRATED, GraphBatch, collate_graphs, encode_system, sparse_matvec
+from datasets.io_utils import load_matrix
 from datasets.split_manifest import check_disjoint, load_manifest
 from models import RecurrentGraphSolver
 
@@ -29,6 +30,7 @@ class SampleRecord:
     domain: str
     kappa_bin: str
     spd: bool
+    column: int = 0  # Which right-hand side to use when the sample stores several.
 
 
 class GraphDataset(Dataset):
@@ -42,24 +44,26 @@ class GraphDataset(Dataset):
                     continue
                 record = json.loads(line)
                 sample_dir = root / record["path"]
-                self.records.append(
-                    SampleRecord(
-                        sample_dir,
-                        record.get("domain", "unknown"),
-                        record.get("kappa_bin", "unknown"),
-                        record.get("spd", True),
+                # Datasets from datasets.build_dataset list their loads. Each one is a training example.
+                for column in range(len(record.get("loads") or [None])):
+                    self.records.append(
+                        SampleRecord(
+                            sample_dir,
+                            record.get("domain", "unknown"),
+                            record.get("kappa_bin", "unknown"),
+                            record.get("spd", True),
+                            column,
+                        )
                     )
-                )
 
     def __len__(self) -> int:
         return len(self.records)
 
     def __getitem__(self, idx: int):
         record = self.records[idx]
-        A = csr_from_path(record.path)
-        b = np.load(record.path / "b.npy")
-        if b.ndim > 1:
-            b = b[:, 0]
+        A = load_matrix(record.path)
+        b = np.load(record.path / "b.npy", mmap_mode="r")
+        b = np.array(b[:, record.column] if b.ndim > 1 else b)
         graph, operator = encode_system(A, b, self.encoding)
         return graph, operator, torch.from_numpy(b).double(), record.domain, record.kappa_bin, record.spd
 
@@ -70,12 +74,6 @@ class GraphDataset(Dataset):
                 continue
             indices.append(idx)
         return indices
-
-
-def csr_from_path(path: pathlib.Path) -> sparse.csr_matrix:
-    from scipy.io import mmread
-
-    return mmread(path / "A.mtx").tocsr()
 
 
 def collate(batch):

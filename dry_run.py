@@ -281,7 +281,7 @@ def print_metrics(root: pathlib.Path) -> None:
     samples = split_manifest.scan_samples(root)
     print("\nSample QA summary\n-----------------")
     for sample in samples:
-        A = io_utils.mmread_csr(sample.path / io_utils.DEFAULT_MATRIX_FILENAME)
+        A = io_utils.load_matrix(sample.path)
         b = np.load(sample.path / io_utils.B_FILENAME)
         x_true = np.load(sample.path / io_utils.X_TRUE_FILENAME)
 

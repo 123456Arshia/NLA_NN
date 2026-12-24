@@ -48,10 +48,13 @@ def decode_solution(graph: GraphBatch, y: torch.Tensor) -> torch.Tensor:
 
 
 def symmetric_scale(A: sparse.csr_matrix) -> np.ndarray:
-    """Return s so that diag(s) A diag(s) has unit diagonal magnitudes.
+    """Return s so that diag(s) A diag(s) has unit diagonal magnitudes and no entry above one.
 
-    Rows with a zero or negligible diagonal use their largest entry instead.
-    Every choice scales with A, so s(cA) = s(A) / sqrt(c) for c > 0.
+    Rows with a zero or negligible diagonal use their largest entry instead. If
+    a small diagonal still leaves larger entries, as in stabilised saddle-point
+    systems, those rows are shrunk until the largest entry is one. This never
+    happens for positive definite matrices, where unit diagonals already bound
+    every entry. Every choice scales with A, so s(cA) = s(A) / sqrt(c) for c > 0.
     """
     magnitude = abs(sparse.csr_matrix(A))
     diagonal = magnitude.diagonal()
@@ -59,7 +62,15 @@ def symmetric_scale(A: sparse.csr_matrix) -> np.ndarray:
         magnitude.max(axis=0).toarray().ravel(), magnitude.max(axis=1).toarray().ravel()
     )
     size = np.where(diagonal > 1e-8 * peak, diagonal, peak)
-    return 1.0 / np.sqrt(np.where(size > 0, size, 1.0))
+    scale = 1.0 / np.sqrt(np.where(size > 0, size, 1.0))
+    for _ in range(50):
+        S = sparse.diags(scale)
+        scaled = sparse.csr_matrix(S @ magnitude @ S)
+        largest = np.maximum(scaled.max(axis=0).toarray().ravel(), scaled.max(axis=1).toarray().ravel())
+        if largest.max(initial=0.0) <= 1.0 + 1e-6:
+            break
+        scale = scale / np.sqrt(np.maximum(largest, 1.0))
+    return scale
 
 
 def equilibrated_graph(A: sparse.csr_matrix, b: np.ndarray) -> Tuple[GraphBatch, sparse.csr_matrix]:
