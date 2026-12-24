@@ -4,7 +4,7 @@
 
 Find out whether properly trained networks give useful starting guesses at all, before spending money on every problem type. This is a trial, not a result for the paper. Poisson on a rectangle can be solved directly with a fast sine transform, so no network can be the best method here. The trial tests the networks, the training losses and the pipeline.
 
-**Run it with [the Colab notebook](../notebooks/Phase2_Colab.ipynb).**
+**Run it with [the notebook](../notebooks/Phase2_Colab.ipynb): [open it in Colab](https://colab.research.google.com/github/123456Arshia/NLA_NN/blob/main/notebooks/Phase2_Colab.ipynb).**
 
 ## Plan
 

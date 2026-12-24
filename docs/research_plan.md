@@ -149,7 +149,7 @@ For repeated solves, setup, data generation and training time are divided by the
 | Multiscale graph network | Can long-range communication remove smooth error? |
 | Fourier or U-Net neural operator on regular grids | The strongest published setting for neural starts |
 
-Train with three losses: residual, energy-norm error, and the published [iteration-count loss](https://arxiv.org/abs/2206.08594) of Arisaka and Li. The last is essential. Without it, a reviewer can say the networks were trained for the wrong goal. Choose between them on validation data only.
+Train with three losses: residual, energy-norm error, and the published [iteration-count loss](https://arxiv.org/abs/2206.08594) of Arisaka and Li. The last matters because, without it, a reviewer can say the networks were trained for the wrong goal. Short trials before [Phase 2](phase2.md) found that the published count does not train here, and that losses with the solver inside saved fewer iterations than the energy error. Phase 2 repeats that comparison at full length for one network. Choose between losses on validation data only.
 
 **Classical starts**
 - Zero, Jacobi, and optimally scaled Jacobi. Expect these to be nearly equal in CG (section 3).
@@ -209,7 +209,7 @@ Reproduce one NOWS experiment with its released code, then add the stronger base
 |:--|:--|:--|
 | 0. Repair | Fix the loss, unit dependence, checkpoint selection and splits. Add tests. Read the closest papers in full | Rescaling tests pass and no matrix crosses splits (**both met**). Papers read (**three outstanding**, section 9) |
 | 1. Theory and cheap tests | E1, E2, corrected problem generators and the break-even model, mostly on CPU. Copy the reuse solvers and their tests to `main` | The H1 measure works on held-out development problems, or H1 is dropped (**met: dropped**) |
-| 2. One-family trial | Train every arm on Poisson, with all baselines. The dataset is ready. Give networks no bias terms where possible, so that a zero load gives a zero guess. Put most of the budget into the multiscale and operator networks, which can see the whole domain | The corrected network beats the Jacobi residual on unseen matrices. If not, diagnose before scaling |
+| 2. One-family trial | Train every arm on Poisson, with all baselines ([plan and notebook](phase2.md)). The dataset is ready. Give networks no bias terms where possible, so that a zero load gives a zero guess. Put most of the budget into the multiscale and operator networks, which can see the whole domain | The corrected network beats the Jacobi residual on unseen matrices. If not, diagnose before scaling |
 | 3. Freeze | Set sample sizes from Phase 2 variation. Tag the protocol, which replaces the one frozen on 19 December. Record that one as closed, unfinished | You approve the protocol |
 | 4. Main runs | E3 to E6 across all families, seeds and hardware | All planned cells finish or have a recorded failure |
 | 5. Paper | Analysis, figures, archive, internal review, preprint, submission | Every number regenerates from raw data |
