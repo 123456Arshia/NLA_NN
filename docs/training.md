@@ -28,11 +28,17 @@ using these samples to study sensitivity. For actual finite-difference
 problems see [synth_poisson.py](../datasets/synth_poisson.py) and the
 [separate dry run](dry_run_instructions.md).
 
-With these 16 samples the splitter gives nine training, five validation and
-two test records by family and size. Several samples share an operator and
-differ only in the right-hand side. For a study of unseen operators, audit
-the split by matrix identity, keep related matrices together and reserve
-the test set until model selection is complete.
+With these 16 samples the splitter gives seven training, four validation and
+five test records. Several samples share a matrix and differ only in the
+right-hand side. The splitter recognises matrices that are equal up to scale,
+joins matrices from the same SuiteSparse group, and assigns each group to one
+split. Training stops with an error if a matrix appears in both the training
+and validation files. Rebuild manifests made before this check existed.
+
+The split fractions count matrix groups within each domain. Use `--seed` to
+draw another assignment. `--strategy legacy-size` reproduces the first
+version, which can place one matrix in several splits when a domain has a
+single size. Reserve the test set until model selection is complete.
 
 ## 2. Run the baselines and train
 
@@ -43,6 +49,16 @@ python -m train.train_rgs --dataset-root dataset_root --epochs 1 --batch-size 2 
   --hidden 16 --max-horizon 12 --output-dir checkpoints/rgs_demo \
   --log-dir reports/train/demo
 ```
+
+Training scales each system symmetrically by its diagonal, so the network's
+input does not depend on the units of the matrix or right-hand side. Pass
+`--encoding legacy` for the archived checkpoint's encoding. The loss is the
+weighted squared relative residual of the scaled system. Logged residual
+ratios use the original units.
+
+In a curriculum, `best.pt` holds the best epoch of the last stage reached.
+The file records its stage, encoding and number of trained steps, and the
+evaluators refuse to run more steps than were trained.
 
 The training log directory includes per-epoch metrics, manifest fingerprints
 and an environment snapshot. The validation baseline and test evaluation use

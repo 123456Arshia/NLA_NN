@@ -19,7 +19,7 @@ from scipy import sparse
 from scipy.io import mmread
 
 from bench_solvers import KrylovResult, jacobi_inverse, jacobi_operator, solve_krylov
-from data.graph_loader import GraphBatch, csr_to_graph
+from data.graph_loader import LEGACY, GraphBatch, decode_solution, encode_system
 from models import RecurrentGraphSolver
 
 
@@ -27,7 +27,9 @@ def load_local_model(args: argparse.Namespace, device: torch.device) -> Tuple[Re
     """Load the full checkpoint and record the actual evaluation dimensions on args."""
     state = torch.load(args.checkpoint, map_location=device, weights_only=True)
     sd = state["model"] if isinstance(state, dict) and "model" in state else state
-    checkpoint_horizon = int(sd["alpha"].numel())
+    stored_horizon = int(sd["alpha"].numel())
+    # Newer checkpoints record how many of the stored steps were trained.
+    checkpoint_horizon = int(state.get("trained_horizon", stored_horizon))
     if args.horizon is None:
         args.horizon = checkpoint_horizon
     if not 1 <= args.horizon <= checkpoint_horizon:
@@ -40,7 +42,7 @@ def load_local_model(args: argparse.Namespace, device: torch.device) -> Tuple[Re
         node_dim=node_dim_inf,
         edge_dim=3,
         hidden_dim=hidden_dim_inf,
-        horizon=checkpoint_horizon,
+        horizon=stored_horizon,
         use_gru=not args.no_gru,
     ).to(device).double()
     model.load_state_dict(sd)
@@ -48,6 +50,7 @@ def load_local_model(args: argparse.Namespace, device: torch.device) -> Tuple[Re
     model.horizon = args.horizon
     model.eval()
     args.hidden_dim = hidden_dim_inf
+    args.encoding = state.get("encoding", LEGACY)
     return model, node_dim_inf
 
 
@@ -68,7 +71,7 @@ def main() -> None:
             b = b[:, 0]
         b = b.astype(np.float64)
 
-        graph = csr_to_graph(A, b)
+        graph, operator = encode_system(A, b, args.encoding)
         graph = move_graph_to_device(graph, device)
         graph = apply_edge_mode(graph, args.edge_mode)
         graph = adapt_node_features(graph, target_dim=node_dim_inf)
@@ -78,7 +81,6 @@ def main() -> None:
         x_candidates: List[np.ndarray] = []
         rnorms: List[float] = []
         K = max(1, int(args.proposals))
-        rhs_scale = graph.scaling["b_norm"].item()
         for _ in range(K):
             if args.enable_dropout:
                 model.train()
@@ -90,8 +92,8 @@ def main() -> None:
                 if args.alpha_jitter > 0:
                     jitter = 1.0 + (2.0 * np.random.rand(model.alpha.numel()) - 1.0) * args.alpha_jitter
                     alpha_scale = torch.from_numpy(jitter).to(b_t).double()
-                x_tmp = model(graph, A, b_t, alpha_scale=alpha_scale)
-            x_proposal = x_tmp.cpu().numpy() * rhs_scale
+                x_tmp = model(graph, operator, b_t, alpha_scale=alpha_scale)
+            x_proposal = decode_solution(graph, x_tmp).cpu().numpy()
             rn = normalized_residual(A, x_proposal, b)
             x_candidates.append(x_proposal)
             rnorms.append(rn)
@@ -381,6 +383,7 @@ def write_meta(path: pathlib.Path, args: argparse.Namespace, summary_path: pathl
         "horizon": args.horizon,
         "hidden_dim": args.hidden_dim,
         "edge_mode": args.edge_mode,
+        "encoding": args.encoding,
         "fallback_ratio": args.fallback_ratio,
         "refine_line_search": args.refine_line_search,
         "proposals": args.proposals,

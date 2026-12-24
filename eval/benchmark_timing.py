@@ -11,7 +11,7 @@ import torch
 from scipy import sparse
 
 from bench_solvers import jacobi_inverse, jacobi_operator, normalized_residual, solve_krylov
-from data.graph_loader import csr_to_graph
+from data.graph_loader import LEGACY, decode_solution, encode_system
 from eval.eval_rgs import adapt_node_features, apply_edge_mode, move_graph_to_device
 from models import RecurrentGraphSolver
 
@@ -22,6 +22,7 @@ class RGSWarmStart:
     device: torch.device
     node_dim: int
     edge_mode: str
+    encoding: str = LEGACY
 
     @classmethod
     def from_checkpoint(
@@ -40,7 +41,9 @@ class RGSWarmStart:
         hidden_dim = weights["head.0.weight"].shape[1]
         edge_dim = 3
         node_dim = weights["msg_mlp.0.weight"].shape[1] - hidden_dim - 2 - edge_dim
-        trained_horizon = weights["alpha"].numel()
+        stored_horizon = weights["alpha"].numel()
+        # Newer checkpoints record how many of the stored steps were trained.
+        trained_horizon = checkpoint.get("trained_horizon", stored_horizon)
         if horizon is None:
             horizon = trained_horizon
         if not 1 <= horizon <= trained_horizon:
@@ -50,17 +53,17 @@ class RGSWarmStart:
             node_dim=node_dim,
             edge_dim=edge_dim,
             hidden_dim=hidden_dim,
-            horizon=trained_horizon,
+            horizon=stored_horizon,
             use_gru="gru.weight_ih" in weights,
         ).to(device=device, dtype=torch.float64)
         model.load_state_dict(weights)
         model.horizon = horizon
         model.eval()
-        return cls(model, device, node_dim, edge_mode)
+        return cls(model, device, node_dim, edge_mode, checkpoint.get("encoding", LEGACY))
 
     def propose(self, A: sparse.csr_matrix, b: np.ndarray) -> tuple[np.ndarray, float, float]:
         start = time.perf_counter_ns()
-        graph = csr_to_graph(A, b)
+        graph, operator = encode_system(A, b, self.encoding)
         graph = move_graph_to_device(graph, self.device)
         graph = apply_edge_mode(graph, self.edge_mode)
         graph = adapt_node_features(graph, self.node_dim)
@@ -68,9 +71,7 @@ class RGSWarmStart:
             torch.cuda.synchronize(self.device)
         graph_ready = time.perf_counter_ns()
         with torch.inference_mode():
-            # Training applies the original A to a solution for b / ||b||.
-            x_scaled = self.model(graph, A, graph.b)
-            x = (x_scaled * graph.scaling["b_norm"]).cpu().numpy()
+            x = decode_solution(graph, self.model(graph, operator, graph.b)).cpu().numpy()
         done = time.perf_counter_ns()
         return x, (graph_ready - start) / 1e6, (done - graph_ready) / 1e6
 

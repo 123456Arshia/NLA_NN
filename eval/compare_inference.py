@@ -27,7 +27,7 @@ import torch
 from scipy import sparse
 from scipy.io import mmread
 
-from data.graph_loader import GraphBatch, csr_to_graph
+from data.graph_loader import GraphBatch, decode_solution, encode_system
 from eval.eval_rgs import load_local_model, run_solver
 
 
@@ -55,17 +55,16 @@ def main() -> None:
             b = b[:, 0]
         b = b.astype(np.float64)
 
-        graph = csr_to_graph(A, b)
+        graph, operator = encode_system(A, b, args.encoding)
         graph = move_graph_to_device(graph, device)
         graph = apply_edge_mode(graph, args.edge_mode)
         graph = adapt_node_features(graph, node_dim_inf)
         b_t = graph.b
-        rhs_scale = graph.scaling["b_norm"].item()
 
         # Plain proposal
         model.eval()
         with torch.no_grad():
-            x_plain = model(graph, A, b_t).cpu().numpy() * rhs_scale
+            x_plain = decode_solution(graph, model(graph, operator, b_t)).cpu().numpy()
         res_plain = normalized_residual(A, x_plain, b)
 
         # Refined proposal: best-of-K with optional alpha jitter + one-step line search
@@ -82,8 +81,8 @@ def main() -> None:
                 if args.alpha_jitter > 0:
                     jitter = 1.0 + (2.0 * np.random.rand(model.alpha.numel()) - 1.0) * args.alpha_jitter
                     alpha_scale = torch.from_numpy(jitter).to(b_t).double()
-                x_tmp = model(graph, A, b_t, alpha_scale=alpha_scale)
-            x_proposal = x_tmp.cpu().numpy() * rhs_scale
+                x_tmp = model(graph, operator, b_t, alpha_scale=alpha_scale)
+            x_proposal = decode_solution(graph, x_tmp).cpu().numpy()
             rn = normalized_residual(A, x_proposal, b)
             x_candidates.append(x_proposal)
             rnorms.append(rn)

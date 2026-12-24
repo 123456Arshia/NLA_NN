@@ -18,7 +18,8 @@ import torch
 from torch.utils.data import DataLoader, Dataset, Subset
 from scipy import sparse
 
-from data.graph_loader import GraphBatch, collate_graphs, csr_to_graph, sparse_matvec
+from data.graph_loader import ENCODINGS, EQUILIBRATED, GraphBatch, collate_graphs, encode_system, sparse_matvec
+from datasets.split_manifest import check_disjoint, load_manifest
 from models import RecurrentGraphSolver
 
 
@@ -31,8 +32,9 @@ class SampleRecord:
 
 
 class GraphDataset(Dataset):
-    def __init__(self, root: pathlib.Path, manifest_path: pathlib.Path) -> None:
+    def __init__(self, root: pathlib.Path, manifest_path: pathlib.Path, encoding: str = EQUILIBRATED) -> None:
         self.root = root
+        self.encoding = encoding
         self.records: List[SampleRecord] = []
         with manifest_path.open("r", encoding="utf-8") as fh:
             for line in fh:
@@ -58,8 +60,8 @@ class GraphDataset(Dataset):
         b = np.load(record.path / "b.npy")
         if b.ndim > 1:
             b = b[:, 0]
-        graph = csr_to_graph(A, b)
-        return graph, A, torch.from_numpy(b).double(), record.domain, record.kappa_bin, record.spd
+        graph, operator = encode_system(A, b, self.encoding)
+        return graph, operator, torch.from_numpy(b).double(), record.domain, record.kappa_bin, record.spd
 
     def indices_for_stage(self, stage: "CurriculumStage") -> List[int]:
         indices: List[int] = []
@@ -88,26 +90,23 @@ def compute_loss(
     residuals: Sequence[torch.Tensor],
     weights: torch.Tensor,
     node_counts: Sequence[int],
-    b_norms: torch.Tensor,
+    b_vec: torch.Tensor,
 ) -> Tuple[torch.Tensor, List[torch.Tensor]]:
-    loss = torch.zeros((), dtype=residuals[0].dtype, device=residuals[0].device)
+    """Weighted squared relative residuals, averaged over the systems in a batch.
+
+    ``residuals`` and ``b_vec`` must describe the same system. The first version
+    divided residuals of the normalised system by the norm of the original b,
+    which weighted every sample by 1 / ||b||^2.
+    """
+    rhs_segments = torch.split(b_vec, list(node_counts))
+    step_segments = [torch.split(r, list(node_counts)) for r in residuals]
     ratios: List[torch.Tensor] = []
-    start = 0
-    for idx, seg in enumerate(node_counts):
-        end = start + seg
-        denom = torch.clamp(b_norms[idx], min=1e-8)
-        seg_loss = torch.zeros_like(loss)
-        seg_ratios = []
-        for h, r in enumerate(residuals):
-            seg_r = r[start:end]
-            seg_norm = torch.linalg.norm(seg_r)
-            ratio = seg_norm / denom
-            seg_loss = seg_loss + weights[h] * (ratio ** 2)
-            seg_ratios.append(ratio)
-        loss = loss + seg_loss
-        ratios.append(torch.stack(seg_ratios))
-        start = end
-    return loss / max(len(node_counts), 1), ratios
+    for idx, rhs in enumerate(rhs_segments):
+        denom = torch.linalg.norm(rhs)
+        denom = torch.where(denom > 0, denom, torch.ones_like(denom))
+        ratios.append(torch.stack([torch.linalg.norm(step[idx]) for step in step_segments]) / denom)
+    loss = torch.stack([(weights * ratio**2).sum() for ratio in ratios]).mean()
+    return loss, ratios
 
 
 def residual_ratio_loss(
@@ -234,57 +233,74 @@ class Curriculum:
             self.epoch_in_stage = 0
 
 
+def batch_loss(
+    residuals: Sequence[torch.Tensor],
+    weights: torch.Tensor,
+    block_A: sparse.csr_matrix,
+    node_counts: Sequence[int],
+    b_vec: torch.Tensor,
+    spd_flags: Sequence[bool],
+    *,
+    loss_mode: str,
+    monotone_weight: float,
+) -> torch.Tensor:
+    """The training objective, shared by the training and validation loops."""
+    if loss_mode == "res_ratio":
+        return residual_ratio_loss(
+            x=torch.zeros_like(b_vec),  # unused by this loss
+            residuals=residuals,
+            block_A=block_A,
+            node_counts=node_counts,
+            b_vec=b_vec,
+            spd_flags=spd_flags,
+        )
+    loss, ratios = compute_loss(residuals, weights, node_counts, b_vec)
+    return loss + monotone_penalty(ratios, monotone_weight)
+
+
+def original_residuals(
+    graph: GraphBatch, block_A: sparse.csr_matrix, residual: torch.Tensor, node_counts: Sequence[int]
+) -> List[Tuple[float, float]]:
+    """Relative residuals of the network and the Jacobi start in the original units."""
+    scale = graph.scaling["D_inv_sqrt"].cpu().numpy() if graph.encoding == EQUILIBRATED else np.ones(residual.numel())
+    b = graph.b.cpu().numpy() / scale
+    r = residual.detach().cpu().numpy() / scale
+    diagonal = block_A.diagonal() / scale**2
+    x_jacobi = b / np.where(diagonal != 0, diagonal, 1.0)
+    r_jacobi = b - (block_A @ (x_jacobi / scale)) / scale
+    pairs, start = [], 0
+    for count in node_counts:
+        part = slice(start, start + count)
+        norm = np.linalg.norm(b[part]) or 1.0
+        pairs.append((np.linalg.norm(r[part]) / norm, np.linalg.norm(r_jacobi[part]) / norm))
+        start += count
+    return pairs
+
+
 def evaluate(
     model: RecurrentGraphSolver,
     loader: DataLoader,
     device: torch.device,
-    stage: CurriculumStage,
     weights: torch.Tensor,
     edge_mode: str,
     monotone_weight: float,
+    loss_mode: str = "multi_horizon",
 ) -> Tuple[float, float, float]:
+    """Mean loss per system, with median network and Jacobi residuals."""
     model.eval()
-    losses: List[float] = []
+    total, systems = 0.0, 0
+    pairs: List[Tuple[float, float]] = []
     with torch.no_grad():
-        jacobi_vals: List[float] = []
-        rgs_vals: List[float] = []
-        for batch_graph, block_A, node_counts, domains, kappa_bins, spd_flags in loader:
-            if stage.kappa_bins and any(k not in stage.kappa_bins for k in kappa_bins):
-                continue
-            if stage.spd_only and any(not flag for flag in spd_flags):
-                continue
-            if stage.domains and any(domain not in stage.domains for domain in domains):
-                continue
-            graph = move_graph_to_device(batch_graph, device)
-            graph = apply_edge_mode(graph, edge_mode)
-            b_vec = graph.b
-            b_norms = graph.scaling["b_norm"].to(device)
-            _, residuals = model(graph, block_A, b_vec, return_residuals=True)
-            horizon = min(stage.horizon, len(residuals))
-            base_loss, ratios = compute_loss(residuals[:horizon], weights[:horizon], node_counts, b_norms)
-            loss = base_loss + monotone_penalty(ratios, monotone_weight)
-            losses.append(float(loss.item()))
-
-            block_csr = block_A.tocsr()
-            final_res = residuals[horizon - 1]
-            start = 0
-            for count in node_counts:
-                end = start + count
-                A_seg = block_csr[start:end, start:end]
-                diag = A_seg.diagonal()
-                safe_diag = np.where(np.abs(diag) > 0, diag, 1.0)
-                b_seg = b_vec[start:end].cpu().numpy()
-                b_seg_norm = max(np.linalg.norm(b_seg), 1e-12)
-                res_norm = torch.linalg.norm(final_res[start:end]).item()
-                rgs_vals.append(res_norm / b_seg_norm)
-                x_jac = b_seg / safe_diag
-                r_jac = A_seg.dot(x_jac) - b_seg
-                jacobi_vals.append(np.linalg.norm(r_jac) / b_seg_norm)
-                start = end
-    mean_loss = float(np.mean(losses)) if losses else math.inf
-    median_rgs = float(np.median(rgs_vals)) if rgs_vals else math.inf
-    median_jac = float(np.median(jacobi_vals)) if jacobi_vals else math.inf
-    return mean_loss, median_rgs, median_jac
+        for batch_graph, block_A, node_counts, _, _, spd_flags in loader:
+            graph = apply_edge_mode(move_graph_to_device(batch_graph, device), edge_mode)
+            _, residuals = model(graph, block_A, graph.b, return_residuals=True)
+            loss = batch_loss(residuals, weights, block_A, node_counts, graph.b, spd_flags,
+                              loss_mode=loss_mode, monotone_weight=monotone_weight)
+            total += float(loss) * len(node_counts)
+            systems += len(node_counts)
+            pairs.extend(original_residuals(graph, block_A, residuals[-1], node_counts))
+    network, jacobi = np.median(np.asarray(pairs), axis=0)
+    return total / systems, float(network), float(jacobi)
 
 
 def move_graph_to_device(graph: GraphBatch, device: torch.device) -> GraphBatch:
@@ -308,7 +324,7 @@ def apply_edge_mode(graph: GraphBatch, mode: str) -> GraphBatch:
     return graph
 
 
-def save_checkpoint(model, optimizer, path: pathlib.Path, epoch: int, val_loss: float) -> None:
+def save_checkpoint(model, optimizer, path: pathlib.Path, epoch: int, val_loss: float, **details) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
@@ -316,6 +332,7 @@ def save_checkpoint(model, optimizer, path: pathlib.Path, epoch: int, val_loss: 
             "optimizer": optimizer.state_dict(),
             "epoch": epoch,
             "val_loss": val_loss,
+            **details,
         },
         path,
     )
@@ -392,10 +409,9 @@ def train(args: argparse.Namespace) -> None:
     train_manifest_path = args.train_manifest or (dataset_root / "splits" / "train.jsonl")
     val_manifest_path = args.val_manifest or (dataset_root / "splits" / "val.jsonl")
 
-    train_ds = GraphDataset(dataset_root, train_manifest_path)
-    val_ds = GraphDataset(dataset_root, val_manifest_path)
-
-    val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False, collate_fn=collate)
+    check_disjoint({"train": load_manifest(train_manifest_path), "val": load_manifest(val_manifest_path)})
+    train_ds = GraphDataset(dataset_root, train_manifest_path, args.encoding)
+    val_ds = GraphDataset(dataset_root, val_manifest_path, args.encoding)
 
     model = RecurrentGraphSolver(
         node_dim=5,
@@ -423,7 +439,12 @@ def train(args: argparse.Namespace) -> None:
             }
         ]
         curriculum = Curriculum(stages, device)
-    weights = curriculum.weights
+    for stage in curriculum.stages:
+        if not 1 <= stage.horizon <= args.max_horizon:
+            raise ValueError(f"Stage {stage.name} uses {stage.horizon} steps, outside 1 to {args.max_horizon}.")
+        for name, dataset in (("training", train_ds), ("validation", val_ds)):
+            if not dataset.indices_for_stage(stage):
+                raise ValueError(f"Stage {stage.name} has no matching {name} samples.")
 
     log_dir: pathlib.Path = args.log_dir
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -444,83 +465,58 @@ def train(args: argparse.Namespace) -> None:
         )
 
     patience = args.early_stop
-    best_val_overall = float("inf")
     best_val_stage = float("inf")
     stale_epochs = 0
     history: List[Dict] = []
-    current_stage_key = None
-    current_stage_name = None
-    train_loader: Optional[DataLoader] = None
+    current_stage_index = None
+    trained_horizon = 0
     start_time = time.perf_counter()
     for epoch in range(total_epochs):
         model.train()
         train_loss_total = 0.0
         used_batches = 0
+        train_systems = 0
         stage = curriculum.current_stage
         weights = curriculum.weights
-        stage_key = (
-            stage.name,
-            tuple(stage.kappa_bins) if stage.kappa_bins else None,
-            stage.spd_only,
-            tuple(stage.domains) if stage.domains else None,
-        )
-        if stage_key != current_stage_key:
-            stage_indices = train_ds.indices_for_stage(stage) if (stage.kappa_bins or stage.spd_only or stage.domains) else list(range(len(train_ds)))
-            if not stage_indices:
-                print(f"[warn] Stage {stage.name} has no matching samples; skipping epoch {epoch}.")
-                curriculum.step(float("inf"))
-                continue
-            if len(stage_indices) == len(train_ds):
-                stage_dataset = train_ds
-            else:
-                stage_dataset = Subset(train_ds, stage_indices)
-            train_loader = DataLoader(stage_dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collate)
-            current_stage_key = stage_key
-            current_stage_name = stage.name
+        if curriculum.stage_index != current_stage_index:
+            train_loader, val_loader = (
+                DataLoader(Subset(dataset, dataset.indices_for_stage(stage)), batch_size=args.batch_size,
+                           shuffle=shuffle, collate_fn=collate)
+                for dataset, shuffle in ((train_ds, True), (val_ds, False))
+            )
+            current_stage_index = curriculum.stage_index
+            # Later steps would receive no gradient, so do not spend time on them.
+            model.horizon = stage.horizon
+            trained_horizon = max(trained_horizon, stage.horizon)
+            # Losses from different stages use different data and horizons, so a
+            # checkpoint only competes with others from its own stage.
             best_val_stage = float("inf")
             stale_epochs = 0
 
-        assert train_loader is not None
         for batch_graph, block_A, node_counts, domains, kappa_bins, spd_flags in train_loader:
             optimizer.zero_grad()
             graph = move_graph_to_device(batch_graph, device)
             graph = apply_edge_mode(graph, args.edge_mode)
-            b_vec = graph.b
-            b_norms = graph.scaling["b_norm"].to(device)
-            _, residuals = model(graph, block_A, b_vec, return_residuals=True)
-            horizon = min(stage.horizon, len(residuals))
-            if args.loss_mode == "res_ratio":
-                base_loss = residual_ratio_loss(
-                    x=torch.zeros_like(b_vec),  # x not needed for ratio loss with r and Ar
-                    residuals=residuals[:horizon],
-                    block_A=block_A,
-                    node_counts=node_counts,
-                    b_vec=b_vec,
-                    spd_flags=spd_flags,
-                )
-                # Monotone penalty still helps stabilise early steps
-                penalty = monotone_penalty([torch.linalg.norm(r) for r in residuals[:horizon]], 0.0)
-                loss = base_loss + penalty
-            else:
-                base_loss, ratios = compute_loss(residuals[:horizon], weights[:horizon], node_counts, b_norms)
-                penalty = monotone_penalty(ratios, args.monotone_weight)
-                loss = base_loss + penalty
+            _, residuals = model(graph, block_A, graph.b, return_residuals=True)
+            loss = batch_loss(residuals, weights, block_A, node_counts, graph.b, spd_flags,
+                              loss_mode=args.loss_mode, monotone_weight=args.monotone_weight)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=args.grad_clip)
             optimizer.step()
-            train_loss_total += float(loss.item())
+            train_loss_total += float(loss.item()) * len(node_counts)
+            train_systems += len(node_counts)
             used_batches += 1
 
         val_loss, residual_ratio, jac_ratio = evaluate(
             model,
             val_loader,
             device,
-            stage,
             weights,
             args.edge_mode,
             args.monotone_weight,
+            args.loss_mode,
         )
-        avg_train_loss = train_loss_total / max(used_batches, 1)
+        avg_train_loss = train_loss_total / max(train_systems, 1)
         metrics = {
             "epoch": epoch,
             "train_loss": avg_train_loss,
@@ -547,29 +543,34 @@ def train(args: argparse.Namespace) -> None:
             f"train={avg_train_loss:.4e} | val={val_loss:.4e} | res_ratio={residual_ratio:.4e} | "
             f"jac_ratio={jac_ratio:.4e} | batches_used={used_batches} | lr={optimizer.param_groups[0]['lr']:.2e}"
         )
-        curriculum.step(val_loss)
-
-        if val_loss + args.early_delta < best_val_stage:
+        final_stage = curriculum.stage_index == len(curriculum.stages) - 1
+        details = {
+            "encoding": args.encoding,
+            "stage": stage.name,
+            "final_stage": final_stage,
+            "trained_horizon": trained_horizon,
+            "loss_mode": args.loss_mode,
+            "loss_version": 2,
+        }
+        improved = val_loss < best_val_stage
+        stale_epochs = 0 if val_loss + args.early_delta < best_val_stage else stale_epochs + 1
+        if improved:
             best_val_stage = val_loss
-            stale_epochs = 0
-        else:
-            stale_epochs += 1
-
-        if val_loss < best_val_overall:
-            best_val_overall = val_loss
-            save_checkpoint(model, optimizer, save_path, epoch, val_loss)
+            save_checkpoint(model, optimizer, save_path, epoch, val_loss, **details)
 
         if args.checkpoint_interval and epoch % args.checkpoint_interval == 0:
-            save_checkpoint(model, optimizer, args.output_dir / f"epoch_{epoch}.pt", epoch, val_loss)
+            save_checkpoint(model, optimizer, args.output_dir / f"epoch_{epoch}.pt", epoch, val_loss, **details)
 
+        curriculum.step(val_loss)
         if scheduler is not None:
             scheduler.step()
 
-        if patience and stale_epochs >= patience:
+        # Stopping early in a warm-up stage would skip the target problems.
+        if patience and final_stage and stale_epochs >= patience:
             print(f"Early stopping after {epoch+1} epochs without improvement.")
             break
 
-    print(f"Best validation loss {best_val_overall:.4e} saved to {save_path}")
+    print(f"Best validation loss in stage {stage.name}: {best_val_stage:.4e}, saved to {save_path}")
 
 
 def parse_args() -> argparse.Namespace:
@@ -589,6 +590,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--no-gru", action="store_true", help="Disable GRU updates and use MLP residual updates")
     parser.add_argument("--edge-mode", choices=["dir", "sym"], default="dir", help="Edge feature mode (directed vs symmetric)")
+    parser.add_argument("--encoding", choices=ENCODINGS, default=EQUILIBRATED,
+                        help="System scaling: equilibrated is unit independent, legacy matches the archived checkpoint")
     parser.add_argument("--monotone-weight", type=float, default=0.0, help="Penalty weight for non-monotonic residual sequences")
     parser.add_argument("--loss-mode", choices=["multi_horizon", "res_ratio"], default="multi_horizon", help="Training loss mode")
     parser.add_argument(

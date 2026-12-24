@@ -16,6 +16,7 @@ from typing import Dict, Iterable, Iterator, List, Optional
 import numpy as np
 
 from . import io_utils
+from .operator_identity import operator_identity
 
 SAMPLE_FILES = {
     "A_mtx": io_utils.DEFAULT_MATRIX_FILENAME,
@@ -42,7 +43,7 @@ def parse_args() -> argparse.Namespace:
 
 def iter_samples(root: pathlib.Path, *, verify: bool = True) -> Iterator[Dict]:
     root = root.resolve()
-    for meta_path in root.glob("domain=*/n=*/id=*/meta.json"):
+    for meta_path in sorted(root.glob("domain=*/n=*/id=*/meta.json")):
         meta = json.loads(meta_path.read_text())
         if meta.get("curated_download") == "failed":
             continue
@@ -66,6 +67,7 @@ def iter_samples(root: pathlib.Path, *, verify: bool = True) -> Iterator[Dict]:
             "source": meta.get("source", {}),
             "stats": _collect_stats(meta),
             "seeds": meta.get("seeds", {}),
+            "operator": operator_identity(io_utils.mmread_csr(sample_dir / io_utils.DEFAULT_MATRIX_FILENAME)),
         }
         yield row
 

@@ -1,21 +1,38 @@
-"""Create train/val/test JSONL manifests with κ-stratified splits."""
+"""Create train/val/test JSONL manifests that never share a matrix.
+
+Records join one group when they have the same matrix up to scale, come from the
+same SuiteSparse group, or name the same ``source.split_group``. Whole groups are
+then assigned to splits within each domain.
+"""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import pathlib
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
 import json as _json
 
+from .operator_identity import PROBE_TOLERANCE, same_operator
+
+SUITESPARSE_URL = re.compile(r"/(?:MM|mat|RB)/([^/]+)/[^/]+\.(?:tar\.gz|mat|mtx)")
+
 
 def main() -> None:
     args = parse_args()
     records = load_manifest(args.manifest)
-    splits = split_records(records)
+    if args.strategy == "legacy-size":
+        splits = split_records(records)
+    else:
+        splits = split_by_operator(
+            records, seed=args.seed, val_fraction=args.val_fraction, test_fraction=args.test_fraction
+        )
+        check_disjoint(splits)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for split_name, rows in splits.items():
         output_path = args.output_dir / f"{split_name}.jsonl"
@@ -27,6 +44,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Split manifest.jsonl into train/val/test JSONL files.")
     parser.add_argument("--manifest", type=pathlib.Path, required=True)
     parser.add_argument("--output-dir", type=pathlib.Path, required=True)
+    parser.add_argument("--strategy", choices=("operator", "legacy-size"), default="operator",
+                        help="operator keeps each matrix in one split; legacy-size reproduces the first version and can leak")
+    parser.add_argument("--seed", type=int, default=0, help="Seed for assigning groups to splits")
+    parser.add_argument("--val-fraction", type=float, default=0.15, help="Share of matrix groups per domain")
+    parser.add_argument("--test-fraction", type=float, default=0.15, help="Share of matrix groups per domain")
     return parser.parse_args()
 
 
@@ -41,7 +63,101 @@ def load_manifest(path: pathlib.Path) -> List[Dict]:
     return rows
 
 
+def source_group(record: Dict) -> Optional[str]:
+    """Return a provenance group whose members must stay together, if known."""
+    source = record.get("source") or {}
+    if source.get("split_group"):
+        return str(source["split_group"])
+    match = SUITESPARSE_URL.search(str(source.get("source_url") or ""))
+    return f"suitesparse:{match.group(1)}" if match else None
+
+
+def operator_groups(records: List[Dict]) -> List[int]:
+    """Label every record so that related records share the same label."""
+    parent = list(range(len(records)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    by_source: Dict[str, int] = {}
+    by_pattern: Dict[str, List[int]] = defaultdict(list)
+    for i, record in enumerate(records):
+        if "operator" not in record:
+            raise ValueError(
+                f"{record.get('path')} has no matrix identity. Rebuild the manifest with datasets.make_manifest."
+            )
+        by_pattern[record["operator"]["pattern_sha256"]].append(i)
+        name = source_group(record)
+        if name is not None:
+            parent[find(i)] = find(by_source.setdefault(name, i))
+
+    for members in by_pattern.values():
+        members.sort(key=lambda i: records[i]["operator"]["probes"][0])
+        for position, i in enumerate(members):
+            first = records[i]["operator"]["probes"][0]
+            for j in members[position + 1:]:
+                if records[j]["operator"]["probes"][0] - first > PROBE_TOLERANCE:
+                    break
+                if same_operator(records[i]["operator"], records[j]["operator"]):
+                    parent[find(j)] = find(i)
+    return [find(i) for i in range(len(records))]
+
+
+def split_by_operator(
+    records: List[Dict], *, seed: int = 0, val_fraction: float = 0.15, test_fraction: float = 0.15
+) -> Dict[str, List[Dict]]:
+    """Assign whole groups to splits within each domain, independent of record order.
+
+    Fractions count groups, because the matrix is the unit of generalisation.
+    A domain needs three groups to appear in every split. Two groups give a
+    training and a test group, and one group is used for training only.
+    """
+    if val_fraction < 0 or test_fraction < 0 or val_fraction + test_fraction >= 1:
+        raise ValueError("Split fractions must be nonnegative and sum to less than one.")
+    records = sorted(records, key=lambda record: str(record.get("path")))
+    groups: Dict[int, List[Dict]] = defaultdict(list)
+    for label, record in zip(operator_groups(records), records):
+        groups[label].append(record)
+
+    by_domain: Dict[str, List[List[Dict]]] = defaultdict(list)
+    for members in groups.values():
+        # Records are sorted, so the first path names the group reproducibly.
+        by_domain[str(members[0].get("domain"))].append(members)
+
+    splits: Dict[str, List[Dict]] = {"train": [], "val": [], "test": []}
+    for domain in sorted(by_domain):
+        members = sorted(
+            by_domain[domain],
+            key=lambda group: hashlib.sha256(f"{seed}:{group[0].get('path')}".encode()).hexdigest(),
+        )
+        count = len(members)
+        n_test = max(1, round(test_fraction * count)) if test_fraction and count >= 2 else 0
+        n_val = max(1, round(val_fraction * count)) if val_fraction and count >= 3 else 0
+        if count < 3:
+            print(f"[warn] {domain} has {count} independent matrix group(s), too few for every split.")
+        for index, group in enumerate(members):
+            name = "test" if index < n_test else "val" if index < n_test + n_val else "train"
+            splits[name].extend(group)
+    return splits
+
+
+def check_disjoint(splits: Dict[str, List[Dict]]) -> None:
+    """Raise if one matrix or source group appears in more than one split."""
+    tagged = [(name, record) for name, rows in splits.items() for record in rows]
+    seen: Dict[int, Tuple[str, Dict]] = {}
+    for label, (name, record) in zip(operator_groups([record for _, record in tagged]), tagged):
+        first_name, first = seen.setdefault(label, (name, record))
+        if first_name != name:
+            raise ValueError(
+                f"{first.get('path')} ({first_name}) and {record.get('path')} ({name}) share a matrix or source group."
+            )
+
+
 def split_records(records: List[Dict]) -> Dict[str, List[Dict]]:
+    """Original size-based split, kept for reference. It can place one matrix in several splits."""
     splits = {"train": [], "val": [], "test": []}
     by_domain: Dict[str, List[Dict]] = defaultdict(list)
     for record in records:

@@ -11,6 +11,14 @@ import torch
 from scipy import sparse
 
 
+# "legacy" is the encoding used by the archived checkpoint. Its features and
+# step sizes depend on the units of A and b. "equilibrated" removes that
+# dependence and is the default for new training runs.
+LEGACY = "legacy"
+EQUILIBRATED = "equilibrated"
+ENCODINGS = (LEGACY, EQUILIBRATED)
+
+
 @dataclass
 class GraphBatch:
     node_feat: torch.Tensor
@@ -19,6 +27,78 @@ class GraphBatch:
     diag: torch.Tensor
     b: torch.Tensor
     scaling: Dict[str, torch.Tensor]
+    encoding: str = LEGACY
+
+
+def encode_system(
+    A: sparse.csr_matrix, b: np.ndarray, encoding: str = LEGACY
+) -> Tuple[GraphBatch, sparse.csr_matrix]:
+    """Return the graph and the operator that the network must be applied with."""
+    if encoding == LEGACY:
+        return csr_to_graph(A, b), A
+    if encoding == EQUILIBRATED:
+        return equilibrated_graph(A, b)
+    raise ValueError(f"Unknown encoding: {encoding}")
+
+
+def decode_solution(graph: GraphBatch, y: torch.Tensor) -> torch.Tensor:
+    """Map the network output for one system back to the original unknowns."""
+    x = y * graph.scaling["b_norm"]
+    return x * graph.scaling["D_inv_sqrt"] if graph.encoding == EQUILIBRATED else x
+
+
+def symmetric_scale(A: sparse.csr_matrix) -> np.ndarray:
+    """Return s so that diag(s) A diag(s) has unit diagonal magnitudes.
+
+    Rows with a zero or negligible diagonal use their largest entry instead.
+    Every choice scales with A, so s(cA) = s(A) / sqrt(c) for c > 0.
+    """
+    magnitude = abs(sparse.csr_matrix(A))
+    diagonal = magnitude.diagonal()
+    peak = np.maximum(
+        magnitude.max(axis=0).toarray().ravel(), magnitude.max(axis=1).toarray().ravel()
+    )
+    size = np.where(diagonal > 1e-8 * peak, diagonal, peak)
+    return 1.0 / np.sqrt(np.where(size > 0, size, 1.0))
+
+
+def equilibrated_graph(A: sparse.csr_matrix, b: np.ndarray) -> Tuple[GraphBatch, sparse.csr_matrix]:
+    """Encode (SAS) y = Sb / ||Sb|| with x = ||Sb|| S y.
+
+    Multiplying A and b by positive constants changes only the output scale, so
+    the network sees the same input and proposes the correspondingly scaled x.
+    """
+    scale = symmetric_scale(A)
+    S = sparse.diags(scale)
+    operator = sparse.csr_matrix(S @ sparse.csr_matrix(A, dtype=np.float64) @ S)
+    operator.sum_duplicates()
+    operator.eliminate_zeros()
+    rhs = scale * np.asarray(b, dtype=np.float64)
+    b_norm = np.linalg.norm(rhs) or 1.0
+    rhs = rhs / b_norm
+
+    rows, cols = operator.nonzero()
+    row_l1 = np.asarray(abs(operator).sum(axis=1)).ravel()
+    row_l2 = np.sqrt(np.asarray(operator.multiply(operator).sum(axis=1)).ravel())
+    degree = operator.getnnz(axis=1).astype(np.float64)
+    # The inverse diagonal used by the legacy encoding carries units. Here the
+    # scaled diagonal keeps its useful part: the sign, or zero for constraints.
+    node_feat = np.stack([np.abs(rhs), row_l1, row_l2, degree, operator.diagonal()], axis=1)
+    edge_attr = np.stack([operator.data, np.abs(operator.data), np.sign(operator.data)], axis=1)
+    graph = GraphBatch(
+        node_feat=torch.from_numpy(node_feat).double(),
+        edge_index=torch.from_numpy(np.stack([rows, cols], axis=0)).long(),
+        edge_attr=torch.from_numpy(edge_attr).double(),
+        diag=torch.ones(operator.shape[0], dtype=torch.double),
+        b=torch.from_numpy(rhs).double(),
+        scaling={
+            "D_inv_sqrt": torch.from_numpy(scale).double(),
+            "D_inv": torch.from_numpy(scale**2).double(),
+            "b_norm": torch.tensor(b_norm, dtype=torch.double),
+        },
+        encoding=EQUILIBRATED,
+    )
+    return graph, operator
 
 
 def csr_to_graph(A: sparse.csr_matrix, b: np.ndarray) -> GraphBatch:
@@ -73,6 +153,9 @@ def csr_to_graph(A: sparse.csr_matrix, b: np.ndarray) -> GraphBatch:
 
 
 def collate_graphs(batches: Tuple[GraphBatch, ...]) -> GraphBatch:
+    encodings = {batch.encoding for batch in batches}
+    if len(encodings) != 1:
+        raise ValueError(f"Cannot batch graphs with different encodings: {sorted(encodings)}")
     node_offset = 0
     node_feats = []
     edge_indices = []
@@ -105,6 +188,7 @@ def collate_graphs(batches: Tuple[GraphBatch, ...]) -> GraphBatch:
             "D_inv_sqrt": torch.cat(D_inv_sqrt, dim=0),
             "b_norm": torch.stack(b_norms),
         },
+        encoding=encodings.pop(),
     )
 
 
