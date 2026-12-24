@@ -1,0 +1,16 @@
+{"side": 32, "load": "rough", "hops": 7, "zero_start": 93.0, "saved": 9.0, "emphasis": 2, "per_hop": 1.125, "share": 0.0968}
+{"side": 32, "load": "rough", "hops": 23, "zero_start": 93.0, "saved": 23.0, "emphasis": -1, "per_hop": 0.958, "share": 0.2473}
+{"side": 32, "load": "smooth", "hops": 7, "zero_start": 101.0, "saved": 2.0, "emphasis": -1, "per_hop": 0.25, "share": 0.0198}
+{"side": 32, "load": "smooth", "hops": 23, "zero_start": 101.0, "saved": 10.0, "emphasis": -1, "per_hop": 0.417, "share": 0.099}
+{"side": 64, "load": "rough", "hops": 7, "zero_start": 174.0, "saved": 8.0, "emphasis": -1, "per_hop": 1.0, "share": 0.046}
+{"side": 64, "load": "rough", "hops": 23, "zero_start": 174.0, "saved": 25.0, "emphasis": -1, "per_hop": 1.042, "share": 0.1437}
+{"side": 64, "load": "smooth", "hops": 7, "zero_start": 202.0, "saved": 7.0, "emphasis": -1, "per_hop": 0.875, "share": 0.0347}
+{"side": 64, "load": "smooth", "hops": 23, "zero_start": 202.0, "saved": 8.0, "emphasis": -1, "per_hop": 0.333, "share": 0.0396}
+{"side": 128, "load": "rough", "hops": 7, "zero_start": 317.0, "saved": 8.0, "emphasis": -1, "per_hop": 1.0, "share": 0.0252}
+{"side": 128, "load": "rough", "hops": 23, "zero_start": 317.0, "saved": 25.0, "emphasis": 2, "per_hop": 1.042, "share": 0.0789}
+{"side": 128, "load": "smooth", "hops": 7, "zero_start": 403.0, "saved": 8.0, "emphasis": -1, "per_hop": 1.0, "share": 0.0199}
+{"side": 128, "load": "smooth", "hops": 23, "zero_start": 403.0, "saved": 6.0, "emphasis": -1, "per_hop": 0.25, "share": 0.0149}
+{"side": 256, "load": "rough", "hops": 7, "zero_start": 551.0, "saved": 8.0, "emphasis": -1, "per_hop": 1.0, "share": 0.0145}
+{"side": 256, "load": "rough", "hops": 23, "zero_start": 551.0, "saved": 25.0, "emphasis": -1, "per_hop": 1.042, "share": 0.0454}
+{"side": 256, "load": "smooth", "hops": 7, "zero_start": 814.0, "saved": 8.0, "emphasis": -1, "per_hop": 1.0, "share": 0.0098}
+{"side": 256, "load": "smooth", "hops": 23, "zero_start": 814.0, "saved": 19.0, "emphasis": -1, "per_hop": 0.792, "share": 0.0233}

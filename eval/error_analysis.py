@@ -99,12 +99,33 @@ def analyse(rows: list[dict]) -> dict:
     )
 
 
+def against_zero(rows: list[dict]) -> dict:
+    """Compare the digits rule with always predicting no saving.
+
+    Added after the held-out results were seen, because most practical starts
+    save little and the frozen pass mark did not guard against that.
+    """
+    natural = [r for r in rows if r["group"] == "natural"]
+    groups = {"all practical starts": natural, "starts saving over 5%": [r for r in natural if saving(r) > 0.05]}
+    result = {}
+    for name, group in groups.items():
+        actual = np.array([saving(r) for r in group])
+        predictions = {"always zero": np.zeros(actual.size)}
+        predictions.update({m: np.array([digits_rule(r, m) for r in group]) for m in ("residual", CANDIDATE)})
+        result[name] = dict(count=actual.size, median_saving=float(np.median(actual)), rules={
+            label: dict(median_error=float(np.median(np.abs(guess - actual))), within_010=float(np.mean(np.abs(guess - actual) < 0.10)))
+            for label, guess in predictions.items()})
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("csv", type=Path, nargs="+")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--against-zero", action="store_true", help="Run the comparison added after the results.")
     args = parser.parse_args()
-    result = json.dumps(analyse([row for path in args.csv for row in load(path)]), indent=2)
+    rows = [row for path in args.csv for row in load(path)]
+    result = json.dumps(against_zero(rows) if args.against_zero else analyse(rows), indent=2)
     if args.output:
         args.output.write_text(result + "\n", encoding="utf-8")
     print(result)

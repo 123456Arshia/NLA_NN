@@ -1,0 +1,38 @@
+{
+  "all practical starts": {
+    "count": 3456,
+    "median_saving": 0.028600044502380073,
+    "rules": {
+      "always zero": {
+        "median_error": 0.03990696252353382,
+        "within_010": 0.7170138888888888
+      },
+      "residual": {
+        "median_error": 0.03899056513622391,
+        "within_010": 0.7867476851851852
+      },
+      "paired": {
+        "median_error": 0.021903044347232822,
+        "within_010": 0.8764467592592593
+      }
+    }
+  },
+  "starts saving over 5%": {
+    "count": 1388,
+    "median_saving": 0.13870259783880207,
+    "rules": {
+      "always zero": {
+        "median_error": 0.13870259783880207,
+        "within_010": 0.345821325648415
+      },
+      "residual": {
+        "median_error": 0.05483799581269659,
+        "within_010": 0.7211815561959655
+      },
+      "paired": {
+        "median_error": 0.04488104815134987,
+        "within_010": 0.8097982708933718
+      }
+    }
+  }
+}

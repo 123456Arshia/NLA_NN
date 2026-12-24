@@ -66,3 +66,5 @@ If the residual falls at a steady rate, the saved share of iterations is
 > **digits gained ÷ digits required** = log *s* / log *τ*.
 
 A start with 1% error saves about a quarter of the work at *τ* = 10⁻⁸. This is a rule of thumb for other starts, not a theorem. Phase 1 tests when it holds.
+
+**This rule is already published.** [Sun et al. (2026)](https://arxiv.org/abs/2607.17318) state it for the relative residual, and add solver setup cost. [Cao and Song (2026)](https://arxiv.org/abs/2611.14574) state it as a bound in the energy norm. Both build on [Wang et al. (2026)](https://arxiv.org/abs/2601.03086). Cite them, and claim only the tests of when it holds.

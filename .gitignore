@@ -36,6 +36,7 @@ venv/
 # Only completed studies and the offline viewer are tracked.
 !/reports/colab/
 !/reports/direction_pairs/
+!/reports/phase1/
 !/reports/benchmark.html
 /runs/
 /report/*.aux
