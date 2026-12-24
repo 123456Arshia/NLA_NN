@@ -45,8 +45,10 @@ def _lognormal(shape, spread, seed):
 
 
 def _gallery(name):
-    from pyamg.gallery import load_example
-    return lambda: sparse.csr_matrix(load_example(name)["A"], dtype=float)
+    def load():
+        from pyamg.gallery import load_example  # Optional package, needed only for these matrices.
+        return sparse.csr_matrix(load_example(name)["A"], dtype=float)
+    return load
 
 
 SYSTEMS: dict[str, dict[str, Callable[[], sparse.csr_matrix]]] = {
