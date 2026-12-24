@@ -12,7 +12,7 @@ import json
 import math
 import os
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -21,12 +21,17 @@ import torch
 from datasets.io_utils import load_matrix
 from models.starts import NETWORKS, System, build, prepare, propose
 
-LOSSES = ("residual", "energy", "iterations")
+LOSSES = ("residual", "energy")
+# These put the solver inside the training loss. Short trials favoured the plain energy loss, so
+# only one network repeats the comparison at full length.
+SOLVER_LOSSES = ("solver_10", "iterations")
+SOLVER_LOSS_NETWORKS = ("unet",)
 TOLERANCES = (1e-4, 1e-8)
 STEPS = 6000
 MATRICES_PER_STEP = 4
 WARMUP = 100
 RATE, FINAL_RATE = 1e-3, 1e-5
+COUNTED = tuple(10.0**-k for k in range(1, 9))  # Tolerances averaged by the iteration-count loss.
 SHARPNESS = 5.0      # Steepness of the smooth iteration count, per factor of ten in the residual.
 CG_LIMIT = 400
 
@@ -38,7 +43,8 @@ class Example:
     solution: torch.Tensor
     name: str
     unknowns: int
-    zero_count: float = 0.0  # Smooth iteration count from a zero start, filled in when first needed.
+    exact: tuple[torch.Tensor, torch.Tensor]  # Loads and solutions in double precision.
+    zero_value: dict[str, float] = field(default_factory=dict)  # Solver losses of a zero start, filled in when first needed.
 
 
 def poisson_rows(data: Path, split: str) -> list[dict]:
@@ -61,8 +67,8 @@ def validation_halves(rows: list[dict]) -> tuple[list[dict], list[dict]]:
 
 def make_example(A, B, X, shape, name: str, device) -> Example:
     system, scale, norms = prepare(A, B, shape=shape, hierarchy=True, device=device)
-    solution = torch.as_tensor(X / scale[:, None] / norms, dtype=system.b.dtype, device=device)
-    return Example(system, solution, name, A.shape[0])
+    exact = tuple(torch.as_tensor(values, dtype=torch.float64, device=device) for values in (scale[:, None] * B / norms, X / scale[:, None] / norms))
+    return Example(system, exact[1].to(system.b.dtype), name, A.shape[0], exact)
 
 
 def load_examples(data: Path, rows: list[dict], device) -> list[Example]:
@@ -74,9 +80,12 @@ def load_examples(data: Path, rows: list[dict], device) -> list[Example]:
     return examples
 
 
-def mixed_loads(example: Example, rng: np.random.Generator) -> tuple[System, torch.Tensor]:
-    """Replace half of the loads by random mixtures of two, whose solutions are mixed the same way."""
-    b, y = example.system.b, example.solution
+def mixed_loads(example: Example, rng: np.random.Generator) -> tuple[System, tuple[torch.Tensor, torch.Tensor]]:
+    """Replace half of the loads by random mixtures of two, whose solutions are mixed the same way.
+
+    Returns the system for the network and the loads and solutions in double precision.
+    """
+    b, y = example.exact
     count = b.shape[1]
     weights = np.eye(count)
     for column in range(count // 2):
@@ -85,7 +94,7 @@ def mixed_loads(example: Example, rng: np.random.Generator) -> tuple[System, tor
     weights = torch.as_tensor(weights, dtype=b.dtype, device=b.device)
     b, y = b @ weights, y @ weights
     size = b.norm(dim=0)
-    return example.system.with_loads(b / size), y / size
+    return example.system.with_loads((b / size).to(example.system.b.dtype)), (b / size, y / size)
 
 
 def cg_residuals(system: System, start: torch.Tensor, tol: float, limit: int = CG_LIMIT) -> list[torch.Tensor]:
@@ -116,29 +125,82 @@ def iteration_counts(history: list[torch.Tensor], tol: float) -> np.ndarray:
     return np.where(reached.any(axis=0), reached.argmax(axis=0), len(history)).astype(float)
 
 
+class _EvenGradients(torch.autograd.Function):
+    """Pass values through, and limit each load's gradient to the median size over the loads.
+
+    A few loads can have gradients hundreds of times larger than the rest.
+    """
+
+    @staticmethod
+    def forward(ctx, guess):
+        return guess.clone()
+
+    @staticmethod
+    def backward(ctx, gradient):
+        size = gradient.norm(dim=0)
+        return gradient * (size.median() / size.clamp_min(torch.finfo(gradient.dtype).tiny)).clamp_max(1.0)
+
+
+def cg_energy_errors(system: System, start: torch.Tensor, exact: tuple[torch.Tensor, torch.Tensor], tol: float,
+                     limit: int = CG_LIMIT) -> list[torch.Tensor]:
+    """Relative energy errors of CG for each load, with a stable gradient with respect to the start.
+
+    CG's step sizes already minimise the energy error, so changing them has no
+    first-order effect on it. Holding them fixed in the backward pass therefore
+    gives the exact gradient, without differentiating the step sizes themselves.
+    """
+    b, y = exact
+    double = System(system.A.to(torch.float64), b, system.shape, system.excess, system.source, system.target, system.weight)
+    x = _EvenGradients.apply(start.double())
+    r = b - double.apply(x)
+    p, scale = r, (y * b).sum(0)
+    tiny = torch.finfo(torch.float64).tiny
+    rr = (r * r).sum(0).detach()
+    history = [(((y - x) * r).sum(0).clamp_min(tiny) / scale).sqrt()]
+    while len(history) <= limit and bool((history[-1] > tol / 3).any()):
+        q = double.apply(p)
+        alpha = rr / (p * q).sum(0).detach().clamp_min(tiny)
+        x, r = x + alpha * p, r - alpha * q
+        rr, previous = (r * r).sum(0).detach(), rr
+        p = r + rr / previous.clamp_min(tiny) * p
+        history.append((((y - x) * r).sum(0).clamp_min(tiny) / scale).sqrt())
+    return history
+
+
 def smooth_iterations(history: list[torch.Tensor], tol: float) -> torch.Tensor:
     """The published iteration-count loss: a sigmoid replaces each step's "not yet converged".
 
-    Arisaka and Li (2023) apply the sigmoid to the residual itself. We use its
+    Arisaka and Li (2023) apply the sigmoid to the error itself. We use its
     logarithm, because at 1e-8 the raw difference is almost always negligible.
     """
-    residuals = torch.stack(history)
-    return torch.sigmoid(SHARPNESS * torch.log10(residuals.clamp_min(1e-30) / tol)).sum(0)
+    return torch.sigmoid(SHARPNESS * torch.log10(torch.stack(history).clamp_min(1e-30) / tol)).sum(0)
 
 
-def loss_value(kind: str, network, example: Example, system: System, solution: torch.Tensor) -> torch.Tensor:
+def solver_loss(kind: str, system: System, guess: torch.Tensor, exact) -> torch.Tensor:
+    """The energy error after ten CG iterations, or the iteration count averaged over eight tolerances."""
+    if kind == "solver_10":
+        return cg_energy_errors(system, guess, exact, 1e-14, limit=10)[-1].mean()
+    history = cg_energy_errors(system, guess, exact, COUNTED[-1])
+    return torch.stack([smooth_iterations(history, tol).mean() for tol in COUNTED]).mean()
+
+
+def losses_for(network: str) -> tuple[str, ...]:
+    return LOSSES + (SOLVER_LOSSES if network in SOLVER_LOSS_NETWORKS else ())
+
+
+def loss_value(kind: str, network, example: Example, system: System, exact: tuple[torch.Tensor, torch.Tensor]) -> torch.Tensor:
     guess, residual = propose(network, system)
+    solution = exact[1].to(guess.dtype)
     if kind == "residual":
         return residual.norm(dim=0).mean()
     if kind == "energy":
         error = ((solution - guess) * residual).sum(0).clamp_min(0)
         return ((error + 1e-12) / (solution * system.b).sum(0)).sqrt().mean()
-    if kind == "iterations":
-        if not example.zero_count:
+    if kind in SOLVER_LOSSES:
+        if kind not in example.zero_value:
             with torch.no_grad():
-                history = cg_residuals(example.system, torch.zeros_like(guess), TOLERANCES[-1])
-                example.zero_count = float(smooth_iterations(history, TOLERANCES[-1]).mean())
-        return smooth_iterations(cg_residuals(system, guess, TOLERANCES[-1]), TOLERANCES[-1]).mean() / example.zero_count
+                example.zero_value[kind] = float(solver_loss(kind, example.system, torch.zeros_like(guess), example.exact))
+        return solver_loss(kind, system, guess, exact) / example.zero_value[kind]
     raise ValueError(f"Unknown loss: {kind}")
 
 
@@ -200,8 +262,8 @@ def train_run(folder: Path, network_name: str, loss: str, seed: int, examples: l
             return "paused"
         # The random choices depend only on the seed and step, so a resumed run sees the same problems.
         rng = np.random.default_rng([seed, step])
-        # The iteration count is only informative near a good solution, so its first half uses the energy loss.
-        kind = "energy" if loss == "iterations" and step < steps // 2 else loss
+        # Solver losses are only informative near a good solution, so their first half uses the energy loss.
+        kind = "energy" if loss in SOLVER_LOSSES and step < steps // 2 else loss
         for group in optimiser.param_groups:
             group["lr"] = learning_rate(step, steps)
         optimiser.zero_grad(set_to_none=True)
@@ -259,21 +321,21 @@ def choose_losses(output: Path, examples: list[Example], networks, device) -> di
     path = output / "chosen_losses.json"
     if path.exists():
         return json.loads(path.read_text())["chosen"]
-    scores = {name: {loss: saved_share(load_network(output / run_name(name, loss, 0), device), examples) for loss in LOSSES}
+    scores = {name: {loss: saved_share(load_network(output / run_name(name, loss, 0), device), examples) for loss in losses_for(name)}
               for name in networks}
     chosen = {name: max(values, key=values.get) for name, values in scores.items()}
     save_atomically(dict(chosen=chosen, saved_share=scores), path)
     return chosen
 
 
-def measure_speed(networks, examples: list[Example], steps: int, device) -> dict[str, float]:
-    """Estimated hours for one full run of each network, from a few steps of each loss."""
+def measure_speed(networks, examples: list[Example], steps: int, device) -> dict[str, tuple[float, float]]:
+    """Estimated hours for each network's screening runs and, at most, for its two extra seeds."""
     hours = {}
     synchronise = torch.cuda.synchronize if str(device).startswith("cuda") else (lambda: None)
     for name in networks:
         torch.manual_seed(0)
         network, cost = build(name).to(device), {}
-        for kind in LOSSES:
+        for kind in losses_for(name):
             times = []
             for trial in range(6):
                 example = examples[trial * len(examples) // 6]
@@ -285,8 +347,9 @@ def measure_speed(networks, examples: list[Example], steps: int, device) -> dict
                 synchronise()
                 times.append(time.perf_counter() - begin)
             cost[kind] = float(np.mean(times[1:])) * MATRICES_PER_STEP * steps / 3600
-        cost["iterations"] = (cost["iterations"] + cost["energy"]) / 2
-        hours[name] = sum(cost.values())
+        for kind in cost.keys() & set(SOLVER_LOSSES):
+            cost[kind] = (cost[kind] + cost["energy"]) / 2
+        hours[name] = sum(cost.values()), 2 * max(cost.values())
     return hours
 
 
@@ -295,7 +358,7 @@ def main() -> None:
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--stage", choices=("speed", "screen", "seeds"), required=True,
-                        help="screen trains every loss once, seeds repeats the best loss with two more seeds")
+                        help="screen trains each network once per loss, seeds repeats the best loss with two more seeds")
     parser.add_argument("--networks", nargs="+", choices=tuple(NETWORKS), default=list(NETWORKS))
     parser.add_argument("--steps", type=int, default=STEPS)
     parser.add_argument("--hours", type=float, default=math.inf, help="Pause cleanly after this long")
@@ -308,13 +371,13 @@ def main() -> None:
     print(f"{len(examples)} training matrices on {args.device}", flush=True)
     if args.stage == "speed":
         hours = measure_speed(args.networks, examples, args.steps, args.device)
-        for name, value in hours.items():
-            print(f"  {name:12s} about {60 * value:6.1f} minutes for its three losses")
-        # The second stage repeats one loss twice per network, about two thirds of the first.
-        print(f"Estimated total: {sum(hours.values()):.1f} h for screening and {sum(hours.values()) * 2 / 3:.1f} h for the extra seeds")
+        for name, (screen, _) in hours.items():
+            print(f"  {name:12s} about {60 * screen:6.1f} minutes for its {len(losses_for(name))} losses")
+        screen, seeds = (sum(values) for values in zip(*hours.values()))
+        print(f"Estimated total: {screen:.1f} h for the first stage and up to {seeds:.1f} h for the extra seeds")
         return
     if args.stage == "screen":
-        jobs = [(name, loss, 0) for name in args.networks for loss in LOSSES]
+        jobs = [(name, loss, 0) for name in args.networks for loss in losses_for(name)]
     else:
         selection, _ = validation_halves(poisson_rows(args.data, "val"))
         chosen = choose_losses(args.output, load_examples(args.data, selection, args.device), args.networks, args.device)

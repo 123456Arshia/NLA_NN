@@ -26,8 +26,8 @@ from datasets.families import FAMILIES, LOADS, make_load
 from datasets.io_utils import load_matrix
 from eval.error_study import aggregation, pcg, preconditioner
 from models.starts import NETWORKS, prepare, propose
-from train.phase2 import (CG_LIMIT, LOSSES, TOLERANCES, Example, cg_residuals, iteration_counts, load_examples, load_network,
-                          make_example, poisson_rows, run_name, save_atomically, validation_halves)
+from train.phase2 import (CG_LIMIT, TOLERANCES, Example, cg_residuals, iteration_counts, load_examples, load_network,
+                          losses_for, make_example, poisson_rows, run_name, save_atomically, validation_halves)
 
 SEEDS = (0, 1, 2)
 LARGE = (16000, 24000, 40000)
@@ -354,10 +354,10 @@ def main() -> None:
     if not runs:
         parser.error(f"No finished runs in {args.runs}.")
     chosen_path = args.runs / "chosen_losses.json"
-    trained = [name for name in NETWORKS if any(run_name(name, loss, 0) in runs for loss in LOSSES)]
+    trained = [name for name in NETWORKS if any(run_name(name, loss, 0) in runs for loss in losses_for(name))]
     chosen = json.loads(chosen_path.read_text())["chosen"] if chosen_path.exists() else {}
     for name in trained:  # Before the selection has run, report whatever has been trained.
-        chosen.setdefault(name, next(loss for loss in ("energy", *LOSSES) if run_name(name, loss, 0) in runs))
+        chosen.setdefault(name, next(loss for loss in ("energy", *losses_for(name)) if run_name(name, loss, 0) in runs))
     folder = args.runs / "report"
     folder.mkdir(exist_ok=True)
 

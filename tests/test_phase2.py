@@ -91,9 +91,21 @@ class LossTests(unittest.TestCase):
     def test_smooth_count_tracks_the_true_count(self):
         problem = example((12, 10))
         for start in (torch.zeros_like(problem.solution), 0.999 * problem.solution):
-            history = training.cg_residuals(problem.system, start, 1e-8)
+            history = training.cg_energy_errors(problem.system, start, problem.exact, 1e-8)
             smooth = training.smooth_iterations(history, 1e-8).numpy()
             np.testing.assert_allclose(smooth, training.iteration_counts(history, 1e-8), atol=1.5)
+
+    def test_iteration_gradient_is_exact(self):
+        problem = example((8, 6), loads=1)
+        start = 0.9 * problem.exact[1]
+        direction = torch.as_tensor(np.random.default_rng(1).standard_normal(start.shape))
+        direction /= direction.norm() / start.norm()
+        value = lambda x: training.smooth_iterations(training.cg_energy_errors(problem.system, x, problem.exact, 1e-4), 1e-4).sum()
+        x = start.clone().requires_grad_()
+        value(x).backward()
+        step = 1e-5
+        numeric = (value(start + step * direction) - value(start - step * direction)) / (2 * step)
+        self.assertAlmostEqual((x.grad * direction).sum().item(), numeric.item(), delta=1e-3 * abs(numeric.item()) + 1e-6)
 
     def test_every_loss_is_small_for_an_exact_guess_and_has_a_gradient(self):
         problem = example()
@@ -106,18 +118,19 @@ class LossTests(unittest.TestCase):
             def forward(self, system):
                 return problem.solution + self.noise * torch.linspace(-1, 1, problem.solution.numel()).reshape(problem.solution.shape)
 
-        for kind in training.LOSSES:
-            exact = training.loss_value(kind, Known(0.0), problem, problem.system, problem.solution)
+        for kind in training.LOSSES + training.SOLVER_LOSSES:
+            exact = training.loss_value(kind, Known(0.0), problem, problem.system, problem.exact)
             network = Known(1.0)
-            rough = training.loss_value(kind, network, problem, problem.system, problem.solution)
+            rough = training.loss_value(kind, network, problem, problem.system, problem.exact)
             rough.backward()
             self.assertLess(exact.item(), 0.5 * rough.item(), kind)
             self.assertGreater(network.noise.grad.item(), 0.0, kind)
 
     def test_mixed_loads_keep_matching_solutions(self):
         problem = example(loads=8)
-        system, solution = training.mixed_loads(problem, np.random.default_rng(0))
-        torch.testing.assert_close(system.apply(solution), system.b, atol=1e-4, rtol=1e-4)
+        system, (load, solution) = training.mixed_loads(problem, np.random.default_rng(0))
+        torch.testing.assert_close(system.apply(solution.float()), system.b, atol=1e-4, rtol=1e-4)
+        torch.testing.assert_close(load.float(), system.b)
         torch.testing.assert_close(system.b[:, 4:], problem.system.b[:, 4:])
         self.assertFalse(torch.allclose(system.b[:, :4], problem.system.b[:, :4]))
 
@@ -153,6 +166,21 @@ class TrainerTests(unittest.TestCase):
         self.run_training("run")
         with self.assertRaises(ValueError):
             training.train_run(Path(self.folder.name) / "run", "unet", "iterations", 3, self.examples, steps=13)
+
+
+class NotebookTests(unittest.TestCase):
+    def test_notebook_matches_the_code(self):
+        path = Path(__file__).resolve().parents[1] / "notebooks" / "Phase2_Colab.ipynb"
+        cells = [c for c in json.loads(path.read_text(encoding="utf-8"))["cells"] if c["cell_type"] == "code"]
+        source = {c["metadata"]["id"]: "".join(c["source"]) for c in cells}
+        self.assertFalse(any(c["outputs"] for c in cells))
+        for name, text in source.items():
+            compile(text, name, "exec")
+        self.assertRegex(source["setup"], r'COMMIT = "[0-9a-f]{40}"')
+        self.assertIn(f"else {training.STEPS}\n", source["setup"])
+        self.assertIn(f"else {json.dumps(list(starts.NETWORKS))}\n", source["setup"])
+        runs = sum(len(training.losses_for(name)) for name in starts.NETWORKS)
+        self.assertEqual(runs, 2 * len(starts.NETWORKS) + 2)  # The count that Step 4 waits for.
 
 
 class EndToEndTests(unittest.TestCase):
