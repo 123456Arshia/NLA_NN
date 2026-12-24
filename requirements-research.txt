@@ -1,0 +1,3 @@
+# Additional package for the Phase 1 experiments (multigrid and finite-element matrices)
+-r requirements.txt
+pyamg>=5
