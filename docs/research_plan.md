@@ -1,6 +1,6 @@
 # Research plan: when can a neural warm start pay for itself?
 
-Draft, 24 December 2026. Updated the same day with Phase 0 findings and a literature check that narrowed two novelty claims (section 9). This plan turns the current technical report into a full research paper. The pilot numbers below came from short exploratory runs. They guided the design and must not be cited as results.
+Draft, 24 December 2026. Updated the same day with Phase 0 findings, a literature check that narrowed two novelty claims (section 9), and the earlier study on the `research/sequence-warm-starts` branch (section 2). This plan turns the current technical report into a full research paper. The pilot numbers below came from short exploratory runs. They guided the design and must not be cited as results.
 
 ## 1. The paper in brief
 
@@ -14,7 +14,7 @@ The paper would contribute:
 
 1. **A break-even rule** that predicts, for settings it has not seen, whether a start wins. It uses prediction cost, cost per iteration and iterations saved.
 2. **How accurate a start must be.** Theory already says that removing the slowly converging error helps. We measure how precisely it must be removed at each tolerance, and whether trained networks get there.
-3. **A limit for local networks** that holds however well they are trained.
+3. **Limits for local starts** that hold however well a network is trained. One simple case is already provable (section 3).
 4. **A fair benchmark** with documented training, several seeds, strong classical starts, and CPU and GPU timings.
 5. **A map of where neural starts win and lose.**
 
@@ -51,6 +51,32 @@ The loss code is the same in the repository's first commit. The checkpoint was p
 | The network cannot output large enough values | Each step is capped at 0.3 per unknown, so 12 steps reach 3.6. A smooth Poisson solution needs 6.9 at 256 unknowns and 52.3 at 16,384 | Test other output scalings in Phase 2 |
 | Messages follow the transposed matrix | For an upper-triangular system, information first moves the wrong way. The residual still carries the right direction | Compare both directions in Phase 2 |
 
+### The earlier study
+
+The `research/sequence-warm-starts` branch (19 December) holds a draft manuscript, a paused study of reusing earlier solutions, and tools for running it on Colab. **Recommendation: write one paper.** The finished experiments become its motivating pilot, and the reuse methods become classical baselines.
+
+| Part | State | Use here |
+|:--|:--|:--|
+| CPU benchmark and Colab replication | Complete, also on `main` | Motivating pilot |
+| 5,184-solve residual-direction study | Complete, also on `main` | Pilot for H5. Lead with the four-step results (below) |
+| Reuse of earlier solutions | Paused, with 3 of 144 held-out blocks recorded as complete | Keep the code. Close the run as unfinished |
+| Resumable Colab runner | Built and tested | CPU runs in Phase 4 |
+| Draft manuscript | Interim | Source for the introduction, methods and pilot section |
+
+The reuse code and its 50 tests run unchanged against `main`'s current code, so the files can be copied across. Merging the whole branch would conflict in 13 files.
+
+**Lead with four steps.** The direction study's headline uses twelve steps, but only four were trained. On its main comparison (`Bai/cdde2`, Gaussian solutions, restart 50), the median excess over the matched control was 51 iterations at twelve steps and 9.5 at four. The effect does survive at four steps. On the three matrices where the network's residual was smaller than Jacobi's, 66 of 72 systems still needed more iterations, with a median of 34 extra. At restart 100 the median was 1.
+
+**Why not finish the paused run**
+
+- **Its networks were barely trained.** Both neural arms use the archived checkpoint. In a rough check they took about three-quarters or more of the running time at the largest grid size.
+- **Three of its 12 test matrices are flawed.** They come from the convection–diffusion generator with the missing inflow term.
+- **Its smooth sequences are smooth only in time.** Neighbouring unknowns are uncorrelated (−0.01), unlike the solution of a PDE.
+- **Its candidate looks unlikely to win.** Cached sparse LU was the fastest competitor in all 12 development sequences. The candidate beat it in three, and in one of those (ratio 0.76) it never reused a solution, so that gap is timing noise. The two held-out ratios seen so far were both about 1.02, against a target of 0.90.
+- **It is slow.** The six generated matrices alone would need roughly 15 hours for the two required passes, estimated from single solves.
+
+**Its test set can no longer serve as ours.** This plan's pilots used three of its held-out matrices, the Poisson grids of side 32, 64 and 128. The rough timing check above ran one solve per method on all six generated ones. Its six public matrices are in the HB and Bai groups, which development already uses, so the rule in section 6 excludes them. All 12 move to development, and the final test set will be drawn from other groups.
+
 ## 3. What the pilot runs suggest
 
 All pilots used the 2D Poisson equation on one CPU thread with few random inputs.
@@ -75,6 +101,15 @@ All pilots used the 2D Poisson equation on one CPU thread with few random inputs
 
 Making the residual 60 times smaller saved 14%. Leaving it unchanged but removing the smooth error saved 88%. This extends the report's GMRES finding to CG and gives a likely explanation for it. A simple coarse-grid start did *not* capture the gain: it saved about 10–15% at three sizes and nothing at the largest. How accurately smooth error must be removed is therefore the question to measure. Classical work on deflation explains why exact removal helps, and a [2024 study](https://arxiv.org/abs/2410.02204) shows that approximate removal leaves some of the slow error behind.
 
+**A Jacobi start is worth at most one iteration.** It is the first direction a zero start with the same preconditioner would try. More generally, a start built from *k* Jacobi sweeps can save at most *k* iterations. This follows directly from the optimality of CG and of GMRES without restarts, in exact arithmetic and in the norm each method minimises. It is probably known, so check before claiming it. Measured counts agree:
+
+| Check | Iterations saved against a zero start |
+|:--|:--|
+| 21 archived CG systems, Jacobi start | 1 on 15 systems, 0 on 5, and 3 *lost* on 1 |
+| Poisson, 9,216 unknowns, 4 / 12 / 50 sweeps | 4 / 12 / 34 |
+
+The limit does not cover restarted GMRES, where the Jacobi start ranged from 3 iterations saved to 24 lost. A trained network is nonlinear, so it does not cover networks either. It does show that the study's main baseline is nearly a zero start, and what a network must do to be useful: supply information that a few cheap sweeps cannot.
+
 **Local networks may be limited by design.** For Gaussian solutions we can compute the most accurate guess available to *any* method that sees only a fixed neighbourhood, even one that knows A exactly. With 12 hops on 2,304 unknowns, that guess saved a median of 9% of iterations for rough solutions and 4% for smooth ones. It is optimal for average error, not for iteration count, so it is a strong reference rather than a proof about iterations.
 
 ## 4. Questions and tests
@@ -87,7 +122,7 @@ Each hypothesis has a result that would count against it. Thresholds will be fro
 | H2 | At fixed depth, the benefit of a local predictor shrinks as the problem grows | Best local guess against size, hops and solution smoothness, plus trained local networks | Savings hold steady as size grows |
 | H3 | Properly trained networks do not beat the best classical alternative of equal cost | Total time against tuned classical methods | A network's 95% interval for the time ratio lies wholly below 1 |
 | H4 | The break-even rule predicts wins and losses | Fit on development problems, then predict unseen settings | Fewer than 90% of clear wins and losses predicted correctly |
-| H5 | The residual-direction effect in restarted GMRES extends beyond the `cdde` matrices | Neural, matched and random directions with equal residual norm | Neural directions behave like random ones |
+| H5 | The residual-direction effect in restarted GMRES extends beyond the `cdde` matrices and to properly trained networks | Neural, matched and random directions with equal residual norm | Neural directions behave like random ones |
 
 **Break-even rule.** A warm start wins only if
 
@@ -101,7 +136,7 @@ For repeated solves, setup, data generation and training time are divided by the
 Build controlled starts that remove chosen parts of the error, at several strengths. Vary the *accuracy* of the removal against the solver tolerance, because exact removal is already understood. Cover CG and GMRES, and no, Jacobi, incomplete-factorisation and multigrid preconditioning. This gives the measure for H1.
 
 ### E2. Limits of local prediction
-Compute the best local guess for several operators, sizes and solution types. State and prove the result for estimation error. Report iteration effects as experiments. Compare trained networks against this reference to separate *poor training* from *poor architecture*.
+Start from the *k*-sweep limit in section 3 and prove it carefully, including which norm it holds in. Then compute the best local guess for several operators, sizes and solution types. State and prove the result for estimation error. Report iteration effects as experiments. Compare trained networks against this reference to separate *poor training* from *poor architecture*.
 
 ### E3. Fair benchmark
 
@@ -117,15 +152,15 @@ Compute the best local guess for several operators, sizes and solution types. St
 Train with three losses: residual, energy-norm error, and the published [iteration-count loss](https://arxiv.org/abs/2206.08594) of Arisaka and Li. The last is essential. Without it, a reviewer can say the networks were trained for the wrong goal. Choose between them on validation data only.
 
 **Classical starts**
-- Zero, Jacobi, and optimally scaled Jacobi.
+- Zero, Jacobi, and optimally scaled Jacobi. Expect these to be nearly equal in CG (section 3).
 - Extra solver iterations costing the same time as the network.
-- Previous time step, extrapolation, and projection onto earlier solutions. Extrapolation gave the fastest solves in a [2020 GPU study](https://arxiv.org/abs/2009.10863), so it is the one to beat.
+- Previous time step, extrapolation, and projection onto earlier solutions. Extrapolation gave the fastest solves in a [2020 GPU study](https://arxiv.org/abs/2009.10863), so it is the one to beat. The earlier study already has tested code for all three.
 - A deflation start built from a few approximate slow eigenvectors, and a subspace recycled from earlier solves.
 - **The same subspace used throughout the solve, not only at the start.** This shows whether a starting guess is the right place to put the information at all.
 - **A projection basis (POD) built from the network's own training data.** This is the key control because it uses the same information without a neural network.
 - A coarse-grid solve.
 
-**Complete solvers.** CG and GMRES with no preconditioner, Jacobi, incomplete factorisation and algebraic multigrid, plus a sparse direct solver. Every method gets the same tuning budget.
+**Complete solvers.** CG and GMRES with no preconditioner, Jacobi, incomplete factorisation and algebraic multigrid, plus a sparse direct solver. **For repeated solves, the direct solver keeps its factorisation.** That was the strongest competitor in the earlier study's development runs. Every method gets the same tuning budget.
 
 **Problems**
 
@@ -135,16 +170,16 @@ Train with three losses: residual, energy-norm error, and the published [iterati
 | Darcy flow with variable coefficients | Common neural-operator benchmark |
 | Convection–diffusion over a range of flow strengths | Nonsymmetric, tests GMRES |
 | Linear elasticity | Harder symmetric problem with several unknowns per node |
-| Time-dependent heat or flow sequence | Tests the realistic rival: the previous solution |
+| Time-dependent heat or flow sequence, from real time stepping | Tests the realistic rival, the previous solution. Must be smooth in space as well as time. Keep the earlier study's low-rank and independent sequences as best and worst cases for reuse |
 | At least 60 SuiteSparse matrices from varied groups | Tests transfer to real matrices, using supplied right-hand sides where they exist |
 
 Sizes run from about 1,000 to 1 million unknowns where memory allows. Solutions are smooth, application-based or Gaussian, and reported separately.
 
 ### E4. Break-even map
-Vary problem size, tolerance (10⁻⁴ to 10⁻¹⁰), preconditioner, solves per matrix, batch size, hardware and distance from the training data. Report the winning region and the rule's prediction in one main figure. Include graph reuse and many right-hand sides, the settings most favourable to the network.
+Vary problem size, tolerance (10⁻⁴ to 10⁻¹⁰), preconditioner, solves per matrix, batch size, hardware and distance from the training data. Report the winning region and the rule's prediction in one main figure. Include graph reuse and many right-hand sides, the settings most favourable to the network. Those settings also favour a stored factorisation, so find the size at which factorisation becomes too expensive, in 2D and 3D.
 
 ### E5. GMRES mechanism
-A [2021 study](https://arxiv.org/abs/2103.10975) already reported that learned starts changed the early convergence rate of restarted GMRES, in its case for the better. Our addition is a controlled test: equal residual norm, different direction. Extend the current diagnostic to at least 20 nonsymmetric matrices of different sizes. Add random directions with matched norms, matching after preconditioning, full GMRES, and SciPy's LGMRES and GCROT(m,k). Test whether excess iterations track the slowly converging part of the residual.
+A [2021 study](https://arxiv.org/abs/2103.10975) already reported that learned starts changed the early convergence rate of restarted GMRES, in its case for the better. Our addition is a controlled test: equal residual norm, different direction. Extend the current diagnostic to at least 20 nonsymmetric matrices of different sizes, using the repaired networks at their trained depth. The existing control keeps Jacobi's direction, which is one the solver would explore anyway, so it may be unusually favourable. Add random directions with matched norms, matching after preconditioning, full GMRES, and SciPy's LGMRES and GCROT(m,k). Test whether excess iterations track the slowly converging part of the residual.
 
 ### E6. Check a published positive result
 Reproduce one NOWS experiment with its released code, then add the stronger baselines above. If it wins, the break-even rule should explain why. Contact its authors before publishing a disagreement. The paper leaves four things to settle:
@@ -157,12 +192,12 @@ Reproduce one NOWS experiment with its released code, then add the stronger base
 ## 6. Rules that make the result credible
 
 - **Unit of analysis:** the matrix, not the right-hand side or timing repeat. Confidence intervals resample whole matrices or matrix groups.
-- **Splits:** by matrix and by SuiteSparse group. The final test set is opened once.
+- **Splits:** by matrix and by SuiteSparse group. The final test set is opened once. Pilots, timing checks and debugging never use it.
 - **Replication:** five training seeds for each main network and at least 30 test operators per PDE family.
 - **Main outcome:** paired total time to a verified solution, against the best classical method chosen on validation data.
 - **Failures:** always counted and shown in performance profiles, never dropped from the denominator.
 - **Stopping rule:** every start stops at the same true residual relative to ‖b‖, never relative to its own starting residual. The choice changes how much a good start appears to save.
-- **Timing:** same machine, precision and tolerance, with interleaved order. Network and solver are compared on the same device. Single-use and reused-setup costs are both reported.
+- **Timing:** same machine, precision and tolerance, with interleaved order. All methods for one problem run in one session, and the main timings are repeated on a second machine. Both rules come from the earlier protocol. Network and solver are compared on the same device. Single-use and reused-setup costs are both reported.
 - **Multiple tests:** H1–H5 are confirmatory and corrected together. Everything else is labelled exploratory.
 - **Protocol:** the analysis plan, splits and thresholds are committed and tagged before the final run.
 
@@ -170,10 +205,10 @@ Reproduce one NOWS experiment with its released code, then add the stronger base
 
 | Phase | Work | Move on when |
 |:--|:--|:--|
-| 0. Repair | Fix the loss, unit dependence, checkpoint selection and splits. Add tests. Read the closest papers in full | Rescaling tests pass and no matrix crosses splits (**both met**). Papers read (**one outstanding**, section 9) |
-| 1. Theory and cheap tests | E1, E2, corrected problem generators and the break-even model, mostly on CPU | The H1 measure works on held-out development problems, or H1 is dropped |
+| 0. Repair | Fix the loss, unit dependence, checkpoint selection and splits. Add tests. Read the closest papers in full | Rescaling tests pass and no matrix crosses splits (**both met**). Papers read (**two outstanding**, section 9) |
+| 1. Theory and cheap tests | E1, E2, corrected problem generators and the break-even model, mostly on CPU. Copy the reuse solvers and their tests to `main` | The H1 measure works on held-out development problems, or H1 is dropped |
 | 2. One-family trial | Train every arm on Poisson, with all baselines | The corrected network beats the Jacobi residual on unseen matrices. If not, diagnose before scaling |
-| 3. Freeze | Set sample sizes from Phase 2 variation. Tag the protocol | You approve the protocol |
+| 3. Freeze | Set sample sizes from Phase 2 variation. Tag the protocol, which replaces the one frozen on 19 December. Record that one as closed, unfinished | You approve the protocol |
 | 4. Main runs | E3 to E6 across all families, seeds and hardware | All planned cells finish or have a recorded failure |
 | 5. Paper | Analysis, figures, archive, internal review, preprint, submission | Every number regenerates from raw data |
 
@@ -185,6 +220,7 @@ Phases 0 and 1 need no GPU. For the main runs, a first budget is 80 training run
 
 - **Kaggle:** training, within its weekly quota.
 - **Colab Pro:** larger training runs and same-machine GPU timing.
+- **Colab CPU:** the earlier study's runner saves finished blocks and resumes in a new session. Adapt it for the long CPU runs.
 - **CPU timing:** one quiet, dedicated machine. Shared cloud machines are too noisy to be the only source.
 
 ## 9. Closest work
@@ -201,7 +237,7 @@ Checked on 24 December 2026. "Read" says how far each paper was read, so nothing
 | [Learning preconditioners for CG](https://arxiv.org/abs/2305.16432) (ICML 2023) | Adding a learned start to its learned preconditioner saved some iterations at loose tolerances. At 10⁻¹² it saved at most 2 and sometimes cost more | Learned starts tested on their own | Key sections |
 | [Frequency Transfer](https://diamhomes.ewi.tudelft.nl/~kvuik/numanal/kiewiet_afst.pdf) (Delft MSc thesis, July 2026) | **Asks our H1 question for Helmholtz.** A start with 12 times less error had a residual 11.6 times *larger* and still saved no iterations. In 2D its starts saved 0.5–3.6%. It found the preconditioned residual a better guide than the true one | It names a correlation study of error and residual against savings as its top follow-up, and does not count time. H1 is that study, on other problems | Summary, results and conclusions |
 | [Vigot, Cuenot and Vermorel](https://www.iccs-meeting.org/archive/iccs2024/papers/148340374.pdf) (ICCS 2024) | A graph network that corrects the previous solution, on up to 2.7 million nodes | Reports prediction error only. Iteration and time results were left for later | Full |
-| [Vigot and Cuenot](https://doi.org/10.1007/s44205-026-00191-z) (2026) | A recurrent graph network for the same task. **Closest to our network** | To be judged after reading | Not yet |
+| [Vigot and Cuenot](https://doi.org/10.1007/s44205-026-00191-z) (2026) | A recurrent graph network for the same task. **Closest to our network.** Our earlier report says it sped up flexible GMRES despite a larger starting residual. If so, it supports H1 and must be discussed | To be judged after reading | Not yet. Second-hand from our own report |
 | [Spectrally Safe Warm-Starts](https://arxiv.org/abs/2606.21828) (2026) | A guess with low average error can make Newton's Jacobian indefinite. This concerns nonlinear solves, not iteration counts on one linear system | Linear systems | Most of the main text |
 | [Neural Krylov Iteration](https://proceedings.neurips.cc/paper_files/paper/2024/hash/e88870ec82f2469b0ddf32c817920c68-Abstract.html) (NeurIPS 2024) | Predicts a subspace and uses it throughout GMRES. In its main tests it was 1.3 to 5.5 times as fast as GMRES, and most of the gain survived at a tolerance of 10⁻¹² | A learned start used once, and the same information used throughout | Key sections |
 
@@ -214,6 +250,7 @@ Checked on 24 December 2026. "Read" says how far each paper was read, so nothing
 | [Locality limits of CG](https://arxiv.org/abs/2601.10322) (2026) | CG itself moves information one graph edge per iteration | Key sections |
 | [Message-passing networks and triangular factors](https://openreview.net/forum?id=YIr9SzD3C9) (TMLR 2026) | Locality stops graph networks learning some preconditioners | Key sections |
 | [Initial guesses for sequences](https://arxiv.org/abs/2009.10863) (SISC 2021) | Projection and extrapolation were 1.35 to 1.87 times as fast as starting from the previous solution. With a tolerance set relative to b, that fell to 1.04 to 1.47 | Key sections |
+| [Projection onto earlier solutions](https://doi.org/10.1016/S0045-7825(98)00012-7) (Fischer, 1998) | The standard way to reuse earlier solutions when the matrix is fixed. Cited in the earlier manuscript | Not yet |
 | [The tortoise and the hare restart GMRES](https://personal.math.vt.edu/embree/39961.pdf) (2003) | Whether restarted GMRES converges can depend very sensitively on the starting residual, shown on 3 × 3 examples. It asks how common this is in practice | Full |
 
 **Context:** a [survey](https://arxiv.org/abs/2610.07211) (2026), [weak baselines and reporting biases](https://www.osti.gov/pages/biblio/2475825) (2024), and [whether trunk-basis preconditioners need training](https://arxiv.org/abs/2611.27582) (2026).
@@ -221,7 +258,7 @@ Checked on 24 December 2026. "Read" says how far each paper was read, so nothing
 ### What still looks new
 
 - **The gap is recognised.** The survey says it remains unclear whether a learned start necessarily saves iterations or time, and that a systematic comparison with classical sequence methods deserves study.
-- **Limits of local starting guesses.** We found locality results for CG and for learned preconditioners, but none for starting guesses.
+- **Limits of local starting guesses.** We found locality results for CG and for learned preconditioners, but none for starting guesses. The *k*-sweep limit is too simple to carry this claim alone. The result for the best local guess has to.
 - **Predicting wins in advance.** We found break-even counts for training cost, but no rule tested on unseen settings.
 - **Published numbers leave room for H1.** On its 64 × 64 Poisson problem, NOWS starts with a residual about 100 times smaller and saves 24% of the time. Its error size barely tracks the savings there (correlation −0.11), but tracks them better in its Darcy and smoke tests (about 0.45 to 0.67 in size). Residual size is therefore not useless, and H1 could fail.
 
@@ -241,6 +278,7 @@ Three things to settle early:
 
 | Risk | Response |
 |:--|:--|
+| A stored factorisation wins every repeated-solve setting | Likely at small 2D sizes. Report the size where it stops winning, and make no claim for networks below it |
 | Earlier work covers more of the argument than we found | This has already happened once, for the error argument. The weight has moved to the local limit, the break-even rule and the benchmark. Repeat the search before Phase 3 |
 | Networks win clearly | Report it. The map explains where and why |
 | The error measure works only on simple grids | Limit the claim to those problems and report the failure |
