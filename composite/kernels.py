@@ -14,17 +14,36 @@ from __future__ import annotations
 import numpy as np
 from numba import njit
 
-from heat.fast import dot, jit, product, residual
+from heat.fast import coarsen, dot, finish, inverse_of, jit, level, limit, product, residual
 
 # Box multigrid: set-up ------------------------------------------------------------------------
 
 
 @jit
-def interpolation(c, e, s, se, sw, lump, W):
-    """The standard weights.
+def row_sums(c, e, s, se, sw, out):
+    """What is left of the diagonal after all couplings: heat capacity plus losses through held sides."""
+    n = c.shape[0] - 2
+    for i in range(1, n + 1):
+        for j in range(1, n + 1):
+            v = c[i, j] - e[i, j - 1] - e[i, j] - s[i - 1, j] - s[i, j] - se[i, j] - se[i - 1, j - 1] - sw[i, j] - sw[i - 1, j + 1]
+            out[i, j] = v if v > 1e-10 * c[i, j] else 0.0  # Below this it is rounding.
 
-    Where the couplings make up more than the share lump of the divisor, the row sum is left out of it, so that
-    the weights add up to one. Elsewhere the full divisor is used. lump = 1 never leaves it out.
+
+@jit
+def losses(sums, mass, c, out):
+    n = c.shape[0] - 2
+    for i in range(1, n + 1):
+        for j in range(1, n + 1):
+            v = sums[i, j] - mass[i, j]
+            out[i, j] = v if v > 1e-9 * c[i, j] else 0.0
+
+
+@jit
+def interpolation(c, e, s, se, sw, keep, W):
+    """The standard weights. keep is the part of each row sum that counts in the divisor.
+
+    Keeping none makes the weights of every cell add up to one. Keeping all of it is the textbook choice for a
+    steady problem. Keeping only the losses through held sides leaves out the heat capacity.
     """
     m = W.shape[0] - 2
     for I in range(1, m + 1):
@@ -32,28 +51,20 @@ def interpolation(c, e, s, se, sw, lump, W):
             i, j = 2 * I - 1, 2 * J
             west = e[i, j - 1] + se[i - 1, j - 1] + sw[i, j]
             east = e[i, j] + sw[i - 1, j + 1] + se[i, j]
-            total = c[i, j] - s[i - 1, j] - s[i, j]
-            if west + east > lump * total:
-                total = west + east
-            total = max(total, abs(west) + abs(east), 1e-12 * c[i, j])  # Rounding can spoil the difference above.
+            total = max(west + east + keep[i, j], abs(west) + abs(east), 1e-12 * c[i, j])
             W[I, J, 0], W[I, J, 1] = west / total, east / total
             i, j = 2 * I, 2 * J - 1
             north = s[i - 1, j] + se[i - 1, j - 1] + sw[i - 1, j + 1]
             south = s[i, j] + sw[i, j] + se[i, j]
-            total = c[i, j] - e[i, j - 1] - e[i, j]
-            if north + south > lump * total:
-                total = north + south
-            total = max(total, abs(north) + abs(south), 1e-12 * c[i, j])
+            total = max(north + south + keep[i, j], abs(north) + abs(south), 1e-12 * c[i, j])
             W[I, J, 2], W[I, J, 3] = north / total, south / total
     for I in range(1, m + 1):
         for J in range(1, m + 1):
             i, j = 2 * I, 2 * J
             n, s_, w, e_ = s[i - 1, j], s[i, j], e[i, j - 1], e[i, j]
             nw, ne, sw_, se_ = se[i - 1, j - 1], sw[i - 1, j + 1], sw[i, j], se[i, j]
-            total, joined = c[i, j], n + s_ + w + e_ + nw + ne + sw_ + se_
-            if joined > lump * total:
-                total = joined
-            total = 1.0 / max(total, abs(n) + abs(s_) + abs(w) + abs(e_) + abs(nw) + abs(ne) + abs(sw_) + abs(se_))
+            size = abs(n) + abs(s_) + abs(w) + abs(e_) + abs(nw) + abs(ne) + abs(sw_) + abs(se_)
+            total = 1.0 / max(n + s_ + w + e_ + nw + ne + sw_ + se_ + keep[i, j], size, 1e-12 * c[i, j])
             W[I, J, 4] = (nw + n * W[I, J, 0] + w * W[I, J, 2]) * total
             W[I, J, 5] = (ne + n * W[I, J, 1] + e_ * W[I, J + 1, 2]) * total
             W[I, J, 6] = (sw_ + w * W[I, J, 3] + s_ * W[I + 1, J, 0]) * total
@@ -149,23 +160,34 @@ def over(w, c):
     return out
 
 
-def box_setup(d, e, s, relax=1.0, lump=1.0, sweeps=1, coarse_sweeps=None, cycles=1, twice_from=1, smallest=8, weights=None, relaxations=None):
+def box_setup(d, e, s, relax=1.0, coarse_relax=None, keep="losses", sweeps=1, coarse_sweeps=None, cycles=1, twice_from=1,
+              smallest=8, weights=None, relaxations=None):
     """weights and relaxations are lists with one entry per level, and replace the standard choices.
 
+    keep is "none", "losses" or "all", see interpolation. The heat capacity of every fine cell is one.
     cycles = 2 visits every level from twice_from downwards twice. With twice_from = 1 that is a W-cycle.
     """
     c, se, sw = d, np.zeros_like(d), np.zeros_like(d)
-    levels = []
+    levels, mass = [], np.zeros_like(d)
+    mass[1:-1, 1:-1] = 1.0
     while c.shape[0] - 2 > smallest:
-        n = c.shape[0] - 2
-        m = (n + 1) // 2
+        m = (c.shape[0] - 1) // 2
         k = len(levels)
         W = np.zeros((m + 2, m + 2, 8))
         if weights is None:
-            interpolation(c, e, s, se, sw, lump, W)
+            kept = np.zeros_like(c)
+            if keep != "none":
+                row_sums(c, e, s, se, sw, kept)
+            if keep == "losses":
+                losses(kept, mass, c, kept)
+            interpolation(c, e, s, se, sw, kept, W)
+            if keep == "losses":
+                fine, mass = mass, np.zeros((m + 2, m + 2))
+                box_restrict(W, fine, mass)
+                mass = np.maximum(mass, 0.0)  # Negative weights can make it negative.
         else:
             W[1:-1, 1:-1] = weights[k]
-        w = np.full_like(c, relax)
+        w = np.full_like(c, coarse_relax if k and coarse_relax else relax)
         if relaxations is not None:
             w[1:-1, 1:-1] = relaxations[k]
         levels.append((c, e, s, se, sw, over(w, c), W, np.zeros_like(c), np.zeros_like(c), np.zeros_like(c)))
@@ -316,6 +338,25 @@ def box_apply(data, r, z):
                 visits[k] += 1
                 down = True
     z[:] = levels[0][8]
+
+
+# Multigrid with coarse grids by resistances in series, from heat.fast ----------------------------
+
+def series_setup(d, e, s, relax=1.0, smallest=4):
+    """heat.fast.multigrid_setup, but a held side is twice as far from a coarse cell, so it takes half the loss per fine cell."""
+    levels, mass, loss = [], np.zeros_like(d), np.zeros_like(d)
+    mass[1:-1, 1:-1] = 1.0
+    zero, sums = np.zeros_like(d), np.zeros_like(d)
+    row_sums(d, e, s, zero, zero, sums)
+    losses(sums, mass, d, loss)
+    while d.shape[0] - 2 > smallest:
+        E, S, M, a, b = coarsen(d, e, s, mass)
+        L = coarsen(d, e, s, loss)[2] / 2
+        levels.append(level(d, e, s, limit(a, b, d, relax), a, b))
+        d, e, s, mass, loss = finish(E, S, M + L), E, S, M, L
+    zero = np.zeros_like(d)
+    levels.append(level(d, e, s, zero, zero, zero))
+    return tuple(levels), inverse_of(d, e, s)
 
 
 # Algebraic multigrid, on hierarchies built by PyAMG ---------------------------------------------

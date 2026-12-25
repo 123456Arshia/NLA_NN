@@ -2,7 +2,8 @@
 
 On every grid the network looks at the matrix and returns, for each 2 x 2 block of cells,
   * four relaxations between 0 and 2, one per cell (a learned smoother), and
-  * factors for the eight interpolation weights (a learned grid transfer).
+  * factors for the eight interpolation weights (a learned grid transfer), and
+  * how much of the heat capacity counts in the divisor of those weights, for each of the three new cells.
 The coarse matrices are the Galerkin products of whatever transfer it picks. The conditioner is therefore
 symmetric positive definite for any network output, and plain CG stays valid. With outputs of zero it is the
 standard box multigrid.
@@ -17,7 +18,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-FEATURES, TRANSFER, RELAX = 4 * 10 + 8, 8, 4
+FEATURES, TRANSFER, RELAX, KEEP = 4 * 11 + 8, 8, 4, 3
 
 
 def move(v, rows: int, columns: int):
@@ -55,40 +56,37 @@ class Level:
         return f - self.c * x + self.around(x)
 
 
-def standard_transfer(A):
-    """The lumped weights of composite.kernels.interpolation, (batch, 8, m, m)."""
-    c = A[:, 0]
-    w, e, n, s, nw, ne, sw, se = neighbours(A).unbind(1)
-    slack = 1e-3
+def standard_transfer(A, mass):
+    """The weights of composite.kernels.interpolation with keep = "losses", (batch, 8, m, m).
 
-    def split(first, second, total, size):
-        total = torch.where(first + second > slack * total, first + second, total)
-        total = torch.maximum(torch.maximum(total, first.abs() + second.abs()), 1e-12 * size)
-        return first / total, second / total
+    Also returns the couplings to the neighbours, the losses, and the heat capacity over each of the three divisors.
+    """
+    c, near = A[:, 0], neighbours(A)
+    w, e, n, s, nw, ne, sw, se = near.unbind(1)
+    sums = c - near.sum(1)
+    loss = torch.where(sums > 1e-10 * c, sums, 0.0) - mass
+    loss = torch.where(loss > 1e-9 * c, loss, 0.0)
 
-    pick = lambda v, a, b: v[..., a::2, b::2]
-    size = pick(c, 0, 1)
-    left, right = split(pick(w + nw + sw, 0, 1), pick(e + ne + se, 0, 1), size - pick(n + s, 0, 1), size)
-    size = pick(c, 1, 0)
-    top, bottom = split(pick(n + nw + ne, 1, 0), pick(s + sw + se, 1, 0), size - pick(w + e, 1, 0), size)
-    m = left.shape[-1]
-    inside = (torch.arange(m, device=A.device) < m - 1).to(A.dtype)
-    right, bottom = right * inside, bottom * inside[:, None]
-    return torch.stack([left, right, top, bottom], 1), (w, e, n, s, nw, ne, sw, se), inside
+    def split(first, second, a, b):
+        first, second = first[:, a::2, b::2], second[:, a::2, b::2]
+        total = torch.maximum(first + second + loss[:, a::2, b::2], first.abs() + second.abs())
+        total = torch.maximum(total, 1e-12 * c[:, a::2, b::2])
+        return first / total, second / total, total
 
-
-def corner_transfer(A, edges, around, inside):
-    """The diagonal cell of each block, from the stencil and the weights already chosen for the edge cells."""
-    c = A[:, 0, 1::2, 1::2]
-    w, e, n, s, nw, ne, sw, se = (v[:, 1::2, 1::2] for v in around)
-    left, right, top, bottom = edges.unbind(1)
-    joined = w + e + n + s + nw + ne + sw + se
-    size = w.abs() + e.abs() + n.abs() + s.abs() + nw.abs() + ne.abs() + sw.abs() + se.abs()
-    total = torch.maximum(torch.where(joined > 1e-3 * c, joined, c), size)
-    out = [nw + n * left + w * top, ne + n * right + e * move(top, 0, 1), sw + w * bottom + s * move(left, 1, 0),
-           se + e * move(bottom, 0, 1) + s * move(right, 1, 0)]
-    column, row = inside, inside[:, None]
-    return torch.stack([out[0] / total, out[1] / total * column, out[2] / total * row, out[3] / total * row * column], 1)
+    left, right, across = split(w + nw + sw, e + ne + se, 0, 1)
+    top, bottom, along = split(n + nw + ne, s + sw + se, 1, 0)
+    inside = (torch.arange(left.shape[-1], device=A.device) < left.shape[-1] - 1).to(A.dtype)
+    row = inside[:, None]
+    right, bottom = right * inside, bottom * row
+    # The diagonal cell of each block, from its stencil and the weights already chosen for the edge cells.
+    pick = lambda v: v[:, 1::2, 1::2]
+    size = pick(near.abs().sum(1))
+    w, e, n, s, nw, ne, sw, se = (pick(v) for v in (w, e, n, s, nw, ne, sw, se))
+    total = torch.maximum(torch.maximum(pick(near.sum(1) + loss), size), 1e-12 * pick(c))
+    corner = [nw + n * left + w * top, (ne + n * right + e * move(top, 0, 1)) * inside, (sw + w * bottom + s * move(left, 1, 0)) * row,
+              (se + e * move(bottom, 0, 1) + s * move(right, 1, 0)) * row * inside]
+    return torch.stack([left, right, top, bottom, *(v / total for v in corner)], 1), near, loss, torch.stack([
+        mass[:, 0::2, 1::2] / across, mass[:, 1::2, 0::2] / along, mass[:, 1::2, 1::2] / total], 1)
 
 
 def patterns(W):
@@ -139,13 +137,12 @@ def restrict(W, r):
             + move(W[:, 3] * b + W[:, 6] * g, -1, 0) + move(W[:, 7] * g, -1, -1))
 
 
-def pictures(A, near, W):
-    """Unitless inputs: ten numbers per cell of a block, and the standard weights."""
+def pictures(A, near, loss, mass, W):
+    """Unitless inputs: eleven numbers per cell of a block, and the standard weights."""
     c = A[:, :1]
-    slack = c - near.sum(1, keepdim=True)
     root = lambda v: v.sign() * (v.abs() + 1e-12).sqrt().sqrt()
-    size = c.log10() - c.log10().mean((-2, -1), keepdim=True)
-    cells = torch.cat([root(near / c), root(slack / c), 0.3 * size], 1)
+    size = (c / mass[:, None].mean((-2, -1), keepdim=True)).log10()  # How far heat spreads in one step, in cells.
+    cells = torch.cat([root(near / c), root(loss[:, None] / c), root(mass[:, None] / c), 0.3 * size], 1)
     return torch.cat([F.pixel_unshuffle(cells, 2), root(W)], 1)
 
 
@@ -178,45 +175,45 @@ class Designer(nn.Module):
     smoother    one relaxation per cell
     transfer    the interpolation weights
     both        smoother and transfer
-    free        the same, but the weights of a cell need not keep their sum
+    keep        the same, and how much of the heat capacity the weights feel
     """
 
-    def __init__(self, size: str = "medium", learn: str = "both", relax: float = 1.15):
+    def __init__(self, size: str = "medium", learn: str = "both", relax: float = 1.0):
         super().__init__()
         self.settings = dict(size=size, learn=learn, relax=relax)
         self.learn, self.base = learn, math.log(relax / (2 - relax))
         width, blocks = SIZES[size]
         if width:
-            self.nets = nn.ModuleList(body(width, blocks, TRANSFER + RELAX) for _ in range(2))
+            self.nets = nn.ModuleList(body(width, blocks, TRANSFER + RELAX + KEEP) for _ in range(2))
         else:
-            self.constants = nn.Parameter(torch.zeros(2, TRANSFER + RELAX))
+            self.constants = nn.Parameter(torch.zeros(2, TRANSFER + RELAX + KEEP))
 
-    def raw(self, A, near, W, finest: bool):
+    def raw(self, A, near, loss, mass, W, finest: bool):
         if self.settings["size"] == "constant":
             return self.constants[0 if finest else 1][None, :, None, None].expand(A.shape[0], -1, *W.shape[-2:]).to(A.dtype)
         net = self.nets[0 if finest else 1]
-        return net(pictures(A, near, W).to(next(net.parameters()).dtype)).to(A.dtype)
+        return net(pictures(A, near, loss, mass, W).to(next(net.parameters()).dtype)).to(A.dtype)
 
-    def level(self, A, finest: bool):
-        """The transfer weights (batch, 8, m, m) and relaxations (batch, n, n) of one grid."""
-        edges, around, inside = standard_transfer(A)
-        W = torch.cat([edges, corner_transfer(A, edges, around, inside)], 1)
-        t = self.raw(A, torch.stack(around, 1), W, finest)
-        relax = t[:, TRANSFER:]
+    def level(self, A, mass, finest: bool):
+        """The transfer weights (batch, 8, m, m) and relaxations (batch, n, n) of one grid. mass is the heat capacity of its cells."""
+        W, near, loss, share = standard_transfer(A, mass)
+        t = self.raw(A, near, loss, mass, W, finest)
+        relax = t[:, TRANSFER:TRANSFER + RELAX]
         if self.learn == "settings":
             relax = relax.mean((1, 2, 3), keepdim=True).expand_as(relax)
         elif self.learn == "transfer":
             relax = torch.zeros_like(relax)
         relax = F.pixel_shuffle(2 * torch.sigmoid(relax + self.base), 2)[:, 0]
-        if self.learn in ("transfer", "both", "free"):
-            # Unless free, each cell keeps the sum of its weights, so constant temperatures still pass between grids exactly.
+        if self.learn in ("transfer", "both", "keep"):
+            # Each cell keeps the sum of its weights, so constant temperatures still pass between grids exactly.
             grow = torch.exp(3 * torch.tanh(t[:, :TRANSFER] / 3))
+            keep = t[:, TRANSFER + RELAX:] if self.learn == "keep" else torch.zeros_like(share)
+            shrink = 1 / (1 + share * torch.where(keep >= 0, keep, 0.0))
             out = []
-            for group in (slice(0, 2), slice(2, 4), slice(4, 8)):
+            for k, group in enumerate((slice(0, 2), slice(2, 4), slice(4, 8))):
                 old, new = W[:, group], W[:, group] * grow[:, group]
                 size, whole = new.abs().sum(1, keepdim=True), old.abs().sum(1, keepdim=True)
-                keep = torch.where(size > 1e-30, whole / size.clamp_min(1e-30), 1.0)
-                out.append(new if self.learn == "free" else new * keep)
+                out.append(new * torch.where(size > 1e-30, whole / size.clamp_min(1e-30), 1.0) * shrink[:, k:k + 1])
             W = torch.cat(out, 1)
         return W, relax
 
@@ -224,12 +221,13 @@ class Designer(nn.Module):
 class BoxMultigrid:
     """The conditioner for a batch of matrices. Differentiable. Coarse grids relax in four colours."""
 
-    def __init__(self, A, designer: Designer, cycles: int = 2, twice_from: int = 2, smallest: int = 8):
+    def __init__(self, A, designer: Designer, cycles: int = 2, twice_from: int = 3, smallest: int = 8):
         self.levels, self.cycles, self.twice_from = [], cycles, twice_from
+        mass = torch.ones_like(A[:, 0])
         while A.shape[-1] > smallest:
             finest = not self.levels
             level = Level(A, finest)
-            W, relax = designer.level(A, finest)
+            W, relax = designer.level(A, mass, finest)
             level.W, level.w = W, relax / level.c
             n = A.shape[-1]
             i = torch.arange(n, device=A.device)
@@ -238,7 +236,7 @@ class BoxMultigrid:
             masks = [((row == a) & (column == b)).to(A.dtype) for a, b in colours]
             level.masks = [masks[0] + masks[1], masks[2] + masks[3]] if finest else masks
             self.levels.append(level)
-            A = galerkin(A, level.near, W)
+            A, mass = galerkin(A, level.near, W), restrict(W, mass).clamp_min(0)
         n = A.shape[-1]
         last = Level(A, False)
         unit = torch.eye(n * n, dtype=A.dtype, device=A.device).reshape(-1, n, n)
@@ -283,10 +281,10 @@ def design(designer: Designer, d, e, s, smallest: int = 8):
     A = torch.zeros(1, 5, d.shape[0] - 2, d.shape[1] - 2, dtype=torch.float64)
     for k, part in enumerate((d, e, s)):
         A[0, k] = torch.from_numpy(part)[1:-1, 1:-1]
-    weights, relaxations = [], []
+    weights, relaxations, mass = [], [], torch.ones_like(A[:, 0])
     while A.shape[-1] > smallest:
-        W, relax = designer.level(A, not weights)
+        W, relax = designer.level(A, mass, not weights)
         weights.append(W[0].permute(1, 2, 0).numpy())
         relaxations.append(relax[0].numpy())
-        A = galerkin(A, neighbours(A), W)
+        A, mass = galerkin(A, neighbours(A), W), restrict(W, mass).clamp_min(0)
     return weights, relaxations

@@ -17,7 +17,7 @@ def problem(number=0, window=N):
     return make("train", number, 256, window)
 
 
-def scrambled(learn="free"):
+def scrambled(learn="keep"):
     """A designer with random weights, far from the standard recipe."""
     torch.manual_seed(0)
     net = Designer("medium", learn)
@@ -62,7 +62,7 @@ def test_sets_do_not_share_layouts():
     assert np.array_equal(make("val", 5, 64).d, make("val", 5, 64).d)
 
 
-@pytest.mark.parametrize("name", [BASELINE, "box, full, V, relax 1.0", "series, relax 1.0", "classical AMG, theta 0.25", "smoothed aggregation, theta 0.08"])
+@pytest.mark.parametrize("name", [BASELINE, "box, keeps all, V, relax 1.0", "series, relax 1.0", "classical AMG, theta 0.25", "smoothed aggregation, theta 0.08"])
 def test_every_standard_method_reaches_the_direct_solution(name):
     p = problem(1)
     setup, simulate = candidates()[name]
@@ -92,10 +92,10 @@ def test_failure_to_converge_is_reported():
     assert residuals.max() > 1e-8
 
 
-@pytest.mark.parametrize("net", [None, "both", "free"])
+@pytest.mark.parametrize("net", [None, "both", "keep"])
 def test_conditioner_is_symmetric_positive_definite_for_any_network(net):
     p = problem(3, 16)
-    options = dict(relax=1.15, lump=1e-3)
+    options = dict(relax=1.15)
     if net:
         weights, relaxations = design(scrambled(net), p.d, p.e, p.s)
         options = dict(weights=weights, relaxations=relaxations)
@@ -126,18 +126,34 @@ def test_coarse_matrix_is_the_galerkin_product():
     assert np.allclose(-np.diag(product, 1), e.ravel()[:-1], atol=1e-9 * c.max())
 
 
+def test_held_sides_are_felt_by_the_interpolation():
+    """Next to a held side the last cell lies between a kept cell and the side, so it takes a third. An insulated side gives one."""
+    n = 32
+    d, e, s = np.full((n, n), 1.0), np.full((n, n), 1e6), np.full((n, n), 1e6)
+    e[:, -1], s[-1] = 0, 0
+    d += e + s
+    d[:, 1:] += e[:, :-1]
+    d[1:] += s[:-1]
+    held = d.copy()
+    held[:, -1] += 2e6
+    for diagonal, expected in ((d, 1), (held, 1 / 3)):
+        W = box_setup(*(np.pad(v, 1) for v in (diagonal, e, s)))[0][0][6]
+        assert np.allclose(W[1:-1, n // 2, 0], expected, rtol=1e-4)
+        assert np.allclose(W[1:-1, 1, :2], 0.5, rtol=1e-4)
+
+
 def test_untrained_network_is_the_standard_recipe():
     p = problem(1, 64)
-    weights, relaxations = design(Designer("medium", "free"), p.d, p.e, p.s)
+    weights, relaxations = design(Designer("medium", "keep"), p.d, p.e, p.s)
     learned = box_setup(p.d, p.e, p.s, weights=weights, relaxations=relaxations)
-    standard = box_setup(p.d, p.e, p.s, lump=1e-3, relax=1.15)
+    standard = box_setup(p.d, p.e, p.s, keep="losses")
     for a, b in zip(learned[0][:-1], standard[0][:-1]):
         assert np.allclose(a[5], b[5]) and np.allclose(a[6], b[6])
 
 
 def test_training_copy_predicts_the_compiled_solver():
     """The copy relaxes coarse grids in four colours and the solver row by row, so counts may differ a little."""
-    net, batch = Designer("medium", "free"), torch.from_numpy(np.stack([sample(("train", k, 64)) for k in range(3)]))
+    net, batch = Designer("medium", "keep"), torch.from_numpy(np.stack([sample(("train", k, 64)) for k in range(3)]))
     A = torch.cat([batch[:, :3], torch.zeros_like(batch[:, :2])], 1)
     with torch.no_grad():
         errors = cg_errors(A, batch[:, 3], batch[:, 4], BoxMultigrid(A, net), 8)
@@ -145,7 +161,7 @@ def test_training_copy_predicts_the_compiled_solver():
 
 
 def test_loss_has_gradients():
-    net, p = Designer("small", "free"), sample(("train", 0, 32))
+    net, p = Designer("small", "keep"), sample(("train", 0, 32))
     batch = torch.from_numpy(p)[None]
     A = torch.cat([batch[:, :3], torch.zeros_like(batch[:, :2])], 1)
     cg_errors(A, batch[:, 3], batch[:, 4], BoxMultigrid(A, net), 3)[:, -1].log().mean().backward()

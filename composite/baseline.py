@@ -17,17 +17,16 @@ from pathlib import Path
 import numpy as np
 import pyamg
 
-from composite.kernels import algebraic_apply, algebraic_setup, box_apply, box_setup, make_simulation
+from composite.kernels import algebraic_apply, algebraic_setup, box_apply, box_setup, make_simulation, series_setup
 from composite.problems import make
-from heat.fast import multigrid_apply, multigrid_setup
+from heat.fast import multigrid_apply
 
 TOL, MOST = 1e-8, 500
-ALWAYS = 1e-3
 simulate_series, simulate_box, simulate_algebraic = (make_simulation(a) for a in (multigrid_apply, box_apply, algebraic_apply))
 
 
 def series(relax):
-    return lambda p: multigrid_setup(p.d, p.e, p.s, relax), simulate_series
+    return lambda p: series_setup(p.d, p.e, p.s, relax), simulate_series
 
 
 def box(**options):
@@ -46,22 +45,21 @@ def aggregation(theta, **options):
 
 
 def candidates() -> dict:
+    """Every standard method tried. "keeps" says which part of a row sum counts in the interpolation weights."""
     found = {f"series, relax {w}": series(w) for w in (0.9, 1.0, 1.15)}
-    for relax in (0.9, 1.0, 1.15, 1.3):
-        found[f"box, lumped, V, relax {relax}"] = box(lump=ALWAYS, relax=relax)
-    found["box, full, V, relax 1.0"] = box(relax=1.0)
-    found["box, full, W, relax 1.0"] = box(relax=1.0, cycles=2)
-    for relax in (1.0, 1.15):
-        found[f"box, lumped, V, 2 sweeps, relax {relax}"] = box(lump=ALWAYS, sweeps=2, relax=relax)
-        found[f"box, lumped, W, relax {relax}"] = box(lump=ALWAYS, cycles=2, relax=relax)
-        found[f"box, lumped, W from grid 3, relax {relax}"] = box(lump=ALWAYS, cycles=2, twice_from=2, relax=relax)
-        for coarse in (2, 3):
-            found[f"box, lumped, V, {coarse} coarse sweeps, relax {relax}"] = box(lump=ALWAYS, coarse_sweeps=coarse, relax=relax)
-    found["box, lumped, W from grid 3, 2 coarse sweeps, relax 1.0"] = box(lump=ALWAYS, coarse_sweeps=2, cycles=2, twice_from=2)
-    for share in (0.2, 0.5, 0.8, 0.9, 0.95, 0.99):
-        found[f"box, lumped above {share}, W from grid 3, relax 1.15"] = box(lump=share, cycles=2, twice_from=2, relax=1.15)
-    for share in (0.5, 0.9):
-        found[f"box, lumped above {share}, V, relax 1.15"] = box(lump=share, relax=1.15)
+    for keep in ("none", "losses", "all"):
+        for relax in (1.0, 1.15):
+            found[f"box, keeps {keep}, V, relax {relax}"] = box(keep=keep, relax=relax)
+            found[f"box, keeps {keep}, W, relax {relax}"] = box(keep=keep, relax=relax, cycles=2)
+            found[f"box, keeps {keep}, W from grid 3, relax {relax}"] = box(keep=keep, relax=relax, cycles=2, twice_from=2)
+    for relax in (0.9, 1.3):
+        found[f"box, keeps losses, W from grid 3, relax {relax}"] = box(relax=relax, cycles=2, twice_from=2)
+    found["box, keeps losses, W from grid 3, relax 1.0 then 1.15"] = box(coarse_relax=1.15, cycles=2, twice_from=2)
+    found["box, keeps losses, W from grid 4, relax 1.0"] = box(cycles=2, twice_from=3)
+    found["box, keeps losses, V, 2 coarse sweeps, relax 1.0"] = box(coarse_sweeps=2)
+    found["box, keeps losses, V, 2 sweeps, relax 1.0"] = box(sweeps=2)
+    found["box, keeps losses, W from grid 3, 2 coarse sweeps, relax 1.0"] = box(coarse_sweeps=2, cycles=2, twice_from=2)
+    found["box, keeps losses, W from grid 3, 2 sweeps, relax 1.0"] = box(sweeps=2, cycles=2, twice_from=2)
     for theta in (0.1, 0.25, 0.5):
         found[f"classical AMG, theta {theta}"] = classical(theta)
     found["classical AMG, theta 0.25, relax 1.15"] = classical(0.25, relax=1.15)
@@ -87,7 +85,7 @@ def measure(problem, method, steps, guess=2, tol=TOL) -> dict:
                 converged=bool((residuals <= tol).all()))
 
 
-BASELINE = "box, lumped, W from grid 3, relax 1.15"  # Chosen by this search on validation layouts. See RESULTS.md.
+BASELINE = "box, keeps losses, W from grid 4, relax 1.0"  # Chosen by this search on validation layouts. See RESULTS.md.
 GUESS = 2  # Extrapolation from the last three solutions, chosen by composite.budget on validation layouts.
 
 
@@ -117,12 +115,14 @@ def main() -> None:
     parser.add_argument("--count", type=int, default=20)
     parser.add_argument("--steps", type=int, default=10)
     parser.add_argument("--names", nargs="*")
+    parser.add_argument("--part", type=int, nargs=2, default=(0, 1), metavar=("K", "OF"), help="only every OF-th method, starting from the K-th")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    found = search(range(args.first, args.first + args.count), args.steps, args.names)
+    names = (args.names or list(candidates()))[args.part[0]::args.part[1]]
+    found = search(range(args.first, args.first + args.count), args.steps, names)
     if args.output:
         args.output.mkdir(parents=True, exist_ok=True)
-        (args.output / "baseline-search.json").write_text(json.dumps(found))
+        (args.output / f"baseline-search-{args.part[0]}.json").write_text(json.dumps(found))
     print(f"{args.count} validation layouts, simulations of {args.steps} steps scaled to 100")
     print("| Conditioner | Total ms, median | Iterations per step | Set-up ms | Failures |\n|:--|--:|--:|--:|--:|")
     for name, rows in sorted(found.items(), key=lambda item: summary(item[1], args.steps)[0]):
