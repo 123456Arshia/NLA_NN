@@ -8,6 +8,7 @@ from composite.kernels import box_apply, box_prolong, box_restrict, box_setup
 from composite.network import BoxMultigrid, Chooser, Designer, cg_errors, design
 from composite.problems import HELD_OUT, PATTERNS, make
 from composite.train import flip, sample
+from composite.verdict import judge
 from heat.fast import residual
 
 N = 32
@@ -210,3 +211,12 @@ def test_choice_by_trial_drops_a_bad_conditioner_and_still_converges():
         assert np.abs(counts[5:] - alone[0][5:]).max() <= 1
         assert np.allclose(last, alone[2], atol=1e-5 * np.abs(last).max())
     assert COSTS[3] == 1.0
+
+
+@pytest.mark.parametrize("iterations, solve, failed, expected", ((89, 88, 0, True), (91, 80, 0, False), (80, 91, 0, False), (80, 80, 1, False)))
+def test_verdict_needs_both_savings_and_no_failures(iterations, solve, failed, expected):
+    row = lambda i, s, f, network: [dict(iterations=i, solve=float(s), setup=0.0, network=network, failed=f)]
+    found = {"baseline": [row(100, 100, 0, 0.0)] * 5, "net": [row(iterations, solve, failed, 1.0)] * 5}
+    verdict = judge(found, "net", 100)
+    assert verdict["yes"] is expected and verdict["runs"] == 5
+    assert verdict["even"] == np.ceil(1.0 / ((100 - solve) / 100))

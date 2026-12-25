@@ -56,3 +56,6 @@ All were made on validation data, before any test or held-out layout was opened.
 2. **One more standard cycle was added to the search:** a W-cycle from the fourth grid down. It won, so it is the baseline.
 3. **Networks are timed with compiled input and output code.** The network's choices are the same to within float32 rounding, which a test checks.
 4. **Training on whole 256 × 256 layouts was added,** because gains on 128 × 128 windows did not carry over to whole validation layouts.
+5. **A design that chooses by trial was added.** It tries the standard and the learned conditioner, each with two W-cycles, on time steps 4 to 7, then keeps the fastest. The two standard cycles chosen the same way, with no network, are reported as an extra reference.
+6. **Rule for the final choice, fixed before the last validation run:** among all methods that use a network, take the one with the lowest median total time on validation layouts 0 to 39. Only that one is run on the test and held-out sets, once: 60 test layouts timed twice, 40 mesh layouts and 30 layouts of 512 × 512, all for 100 steps.
+7. **After the final runs, the warm-up was corrected.** It had used a small grid, so compilation was still counted in the first layout of each set. Only that layout was timed again, for every method. No median iteration count or median total time changed.

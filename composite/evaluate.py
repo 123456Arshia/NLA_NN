@@ -89,9 +89,10 @@ def run(problem, method, steps, tol=TOL) -> dict:
 
 def compare(split, numbers, n, methods, steps, repeats, tol=TOL, report=None) -> dict:
     """{method: [one list of repeated runs per layout]}. Methods take turns, in alternating order."""
-    small = make("train", 0, 256, 32)
+    # Warm up on a grid of the same size. The number of grids is part of the compiled type, so a small one would not do.
+    ready = make("train", 0, n)
     for method in methods.values():
-        run(small, method, 4)
+        run(ready, method, 8)
     out = {name: [] for name in methods}
     for number in numbers:
         problem = make(split, number, n)

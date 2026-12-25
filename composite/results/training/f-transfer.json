@@ -1,0 +1,62 @@
+{
+ "settings": {
+  "size": "medium",
+  "learn": "transfer",
+  "relax": 1.0
+ },
+ "cycle": [
+  2,
+  3
+ ],
+ "options": {
+  "data": "/tmp/cdata",
+  "output": "/tmp/c2/f-transfer",
+  "size": "medium",
+  "learn": "transfer",
+  "cycles": "2",
+  "twice_from": "3",
+  "window": "256",
+  "smallest": "8",
+  "seed": "0",
+  "steps": "400",
+  "batch": "2",
+  "rate": "0.002",
+  "cg_steps": "8",
+  "train": "400",
+  "checks": "24",
+  "every": "100",
+  "workers": "2",
+  "start": "/tmp/c2/m-transfer"
+ },
+ "parameters": 99102,
+ "log": [
+  {
+   "step": 100,
+   "train": 0.19702774917338933,
+   "check": 0.22547222408122408,
+   "seconds": 170,
+   "skipped": 0
+  },
+  {
+   "step": 200,
+   "train": 0.17701832898221082,
+   "check": 0.2252196592096242,
+   "seconds": 368,
+   "skipped": 0
+  },
+  {
+   "step": 300,
+   "train": 0.15912312996378924,
+   "check": 0.22098444225626915,
+   "seconds": 598,
+   "skipped": 0
+  },
+  {
+   "step": 400,
+   "train": 0.1611094241985931,
+   "check": 0.2210544934942808,
+   "seconds": 797,
+   "skipped": 0
+  }
+ ]
+}
