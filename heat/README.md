@@ -49,7 +49,7 @@ A small network (width 16, 660,000 weights) was trained for 3,000 steps on 2,100
 
 - **Fewer iterations: yes.** The network beat the best other guess in every group at 10⁻², 10⁻⁴ and 10⁻⁶, with 95% intervals above zero.
 - **Less total time: no.** The network takes about 7 ms on one CPU thread, and a whole CG solve on this grid takes 0.7 to 3.3 ms from the previous temperature at 10⁻⁴. A reused sparse Cholesky factorisation takes 1.2 to 1.9 ms.
-- **Four directions beat one.** The median energy error left was 1.2%, 2.7% and 16% on easy, medium and hard, against more for one direction.
+- **Four directions beat one.** The median energy error left on easy, medium and hard was 1.2%, 2.7% and 16% with four, and 2.0%, 4.4% and 20% with one.
 - **The memory test nearly passed.** After 800 steps on ten systems, the easy and medium ones were at 0.4% error, but the hard ones were still at 9%.
 
 [All tables](results/pilot.md)
