@@ -21,34 +21,43 @@ from heat.fast import dot, jit, product, residual
 
 @jit
 def interpolation(c, e, s, se, sw, lump, W):
-    """The standard weights. lump leaves the row sum out of the divisor, so weights add up to one."""
+    """The standard weights.
+
+    Where the couplings make up more than the share lump of the divisor, the row sum is left out of it, so that
+    the weights add up to one. Elsewhere the full divisor is used. lump = 1 never leaves it out.
+    """
     m = W.shape[0] - 2
     for I in range(1, m + 1):
         for J in range(1, m + 1):
             i, j = 2 * I - 1, 2 * J
             west = e[i, j - 1] + se[i - 1, j - 1] + sw[i, j]
             east = e[i, j] + sw[i - 1, j + 1] + se[i, j]
-            total = west + east if lump else c[i, j] - s[i - 1, j] - s[i, j]
-            total = max(total, 1e-300)
+            total = c[i, j] - s[i - 1, j] - s[i, j]
+            if west + east > lump * total:
+                total = west + east
+            total = max(total, abs(west) + abs(east), 1e-12 * c[i, j])  # Rounding can spoil the difference above.
             W[I, J, 0], W[I, J, 1] = west / total, east / total
             i, j = 2 * I, 2 * J - 1
             north = s[i - 1, j] + se[i - 1, j - 1] + sw[i - 1, j + 1]
             south = s[i, j] + sw[i, j] + se[i, j]
-            total = north + south if lump else c[i, j] - e[i, j - 1] - e[i, j]
-            total = max(total, 1e-300)
+            total = c[i, j] - e[i, j - 1] - e[i, j]
+            if north + south > lump * total:
+                total = north + south
+            total = max(total, abs(north) + abs(south), 1e-12 * c[i, j])
             W[I, J, 2], W[I, J, 3] = north / total, south / total
     for I in range(1, m + 1):
         for J in range(1, m + 1):
             i, j = 2 * I, 2 * J
             n, s_, w, e_ = s[i - 1, j], s[i, j], e[i, j - 1], e[i, j]
             nw, ne, sw_, se_ = se[i - 1, j - 1], sw[i - 1, j + 1], sw[i, j], se[i, j]
-            total = n + s_ + w + e_ + nw + ne + sw_ + se_ if lump else c[i, j]
-            total = 1.0 / max(total, 1e-300)
-            right = J + 1 if J < m else J + 1
+            total, joined = c[i, j], n + s_ + w + e_ + nw + ne + sw_ + se_
+            if joined > lump * total:
+                total = joined
+            total = 1.0 / max(total, abs(n) + abs(s_) + abs(w) + abs(e_) + abs(nw) + abs(ne) + abs(sw_) + abs(se_))
             W[I, J, 4] = (nw + n * W[I, J, 0] + w * W[I, J, 2]) * total
-            W[I, J, 5] = (ne + n * W[I, J, 1] + e_ * W[I, right, 2]) * total
+            W[I, J, 5] = (ne + n * W[I, J, 1] + e_ * W[I, J + 1, 2]) * total
             W[I, J, 6] = (sw_ + w * W[I, J, 3] + s_ * W[I + 1, J, 0]) * total
-            W[I, J, 7] = (se_ + e_ * W[I, right, 3] + s_ * W[I + 1, J, 1]) * total
+            W[I, J, 7] = (se_ + e_ * W[I, J + 1, 3] + s_ * W[I + 1, J, 1]) * total
     # Kept cells outside the square do not exist.
     for J in range(m + 2):
         W[0, J] = 0.0
@@ -61,79 +70,54 @@ def interpolation(c, e, s, se, sw, lump, W):
 
 
 @jit
-def parents(W, i, j, where, weight):
-    """The kept cells that fine cell (i, j) takes from. Returns how many."""
-    I, J = (i + 1) // 2, (j + 1) // 2
-    if i % 2 == 1:
-        where[0, 0], where[0, 1] = I, J
-        if j % 2 == 1:
-            weight[0] = 1.0
-            return 1
-        where[1, 0], where[1, 1] = I, J + 1
-        weight[0], weight[1] = W[I, J, 0], W[I, J, 1]
-        return 2
-    where[0, 0], where[0, 1] = I, J
-    if j % 2 == 1:
-        where[1, 0], where[1, 1] = I + 1, J
-        weight[0], weight[1] = W[I, J, 2], W[I, J, 3]
-        return 2
-    where[1, 0], where[1, 1] = I, J + 1
-    where[2, 0], where[2, 1] = I + 1, J
-    where[3, 0], where[3, 1] = I + 1, J + 1
-    for q in range(4):
-        weight[q] = W[I, J, 4 + q]
-    return 4
+def pattern(W, I, J, p):
+    """The 3 x 3 fine values that a one at kept cell (I, J) spreads to."""
+    p[0, 0], p[0, 1], p[0, 2] = W[I - 1, J - 1, 7], W[I - 1, J, 3], W[I - 1, J, 6]
+    p[1, 0], p[1, 1], p[1, 2] = W[I, J - 1, 1], 1.0, W[I, J, 0]
+    p[2, 0], p[2, 1], p[2, 2] = W[I, J - 1, 5], W[I, J, 2], W[I, J, 4]
 
 
 @jit
 def galerkin(c, e, s, se, sw, W, C, E, S, SE, SW):
-    n = c.shape[0] - 2
-    at, wt, to, wo = np.zeros((4, 2), np.int64), np.zeros(4), np.zeros((4, 2), np.int64), np.zeros(4)
-    for i in range(1, n + 1):
-        for j in range(1, n + 1):
-            count = parents(W, i, j, at, wt)
-            # Each coupling is visited once and stands for itself and its mirror image.
-            for g in range(5):
-                if g == 0:
-                    a, k, l = c[i, j], i, j
-                elif g == 1:
-                    a, k, l = -e[i, j], i, j + 1
-                elif g == 2:
-                    a, k, l = -s[i, j], i + 1, j
-                elif g == 3:
-                    a, k, l = -se[i, j], i + 1, j + 1
-                else:
-                    a, k, l = -sw[i, j], i + 1, j - 1
-                if a == 0.0:
-                    continue
-                if g == 0:
-                    for p in range(count):
-                        for q in range(count):
-                            add(C, E, S, SE, SW, at[p, 0], at[p, 1], at[q, 0], at[q, 1], a * wt[p] * wt[q])
-                    continue
-                other = parents(W, k, l, to, wo)
-                for p in range(count):
-                    for q in range(other):
-                        v = a * wt[p] * wo[q]
-                        add(C, E, S, SE, SW, at[p, 0], at[p, 1], to[q, 0], to[q, 1], v)
-                        add(C, E, S, SE, SW, to[q, 0], to[q, 1], at[p, 0], at[p, 1], v)
-
-
-@jit
-def add(C, E, S, SE, SW, I, J, K, L, v):
-    """Adds v to entry (I, J), (K, L). The lower half is dropped, because the matrix is symmetric."""
-    if K == I:
-        if L == J:
-            C[I, J] += v
-        elif L == J + 1:
-            E[I, J] -= v
-    elif K == I + 1:
-        if L == J:
-            S[I, J] -= v
-        elif L == J + 1:
-            SE[I, J] -= v
-        elif L == J - 1:
-            SW[I, J] -= v
+    """P'AP, one column at a time. y holds A times a column on the 5 x 5 cells that it can reach."""
+    m = W.shape[0] - 2
+    p, q, y = np.zeros((3, 3)), np.zeros((3, 3)), np.zeros((5, 5))
+    for I in range(1, m + 1):
+        for J in range(1, m + 1):
+            pattern(W, I, J, p)
+            y[:] = 0.0
+            for a in range(3):
+                for b in range(3):
+                    v = p[a, b]
+                    if v == 0.0:
+                        continue
+                    i, j = 2 * I - 2 + a, 2 * J - 2 + b
+                    y[a + 1, b + 1] += c[i, j] * v
+                    y[a + 1, b + 2] -= e[i, j] * v
+                    y[a + 1, b] -= e[i, j - 1] * v
+                    y[a + 2, b + 1] -= s[i, j] * v
+                    y[a, b + 1] -= s[i - 1, j] * v
+                    y[a + 2, b + 2] -= se[i, j] * v
+                    y[a, b] -= se[i - 1, j - 1] * v
+                    y[a + 2, b] -= sw[i, j] * v
+                    y[a, b + 2] -= sw[i - 1, j + 1] * v
+            total = 0.0
+            for a in range(3):
+                for b in range(3):
+                    total += p[a, b] * y[a + 1, b + 1]
+            C[I, J] = total
+            if J < m:
+                pattern(W, I, J + 1, q)
+                E[I, J] = -(q[0, 0] * y[1, 3] + q[1, 0] * y[2, 3] + q[2, 0] * y[3, 3] + q[0, 1] * y[1, 4] + q[1, 1] * y[2, 4] + q[2, 1] * y[3, 4])
+            if I < m:
+                pattern(W, I + 1, J, q)
+                S[I, J] = -(q[0, 0] * y[3, 1] + q[0, 1] * y[3, 2] + q[0, 2] * y[3, 3] + q[1, 0] * y[4, 1] + q[1, 1] * y[4, 2] + q[1, 2] * y[4, 3])
+                if J < m:
+                    pattern(W, I + 1, J + 1, q)
+                    SE[I, J] = -(q[0, 0] * y[3, 3] + q[0, 1] * y[3, 4] + q[1, 0] * y[4, 3] + q[1, 1] * y[4, 4])
+                if J > 1:
+                    pattern(W, I + 1, J - 1, q)
+                    SW[I, J] = -(q[0, 2] * y[3, 1] + q[0, 1] * y[3, 0] + q[1, 2] * y[4, 1] + q[1, 1] * y[4, 0])
 
 
 @jit
@@ -165,8 +149,11 @@ def over(w, c):
     return out
 
 
-def box_setup(d, e, s, relax=1.0, lump=False, sweeps=1, cycles=1, smallest=8, weights=None, relaxations=None):
-    """weights and relaxations are lists with one entry per level, and replace the standard choices."""
+def box_setup(d, e, s, relax=1.0, lump=1.0, sweeps=1, coarse_sweeps=None, cycles=1, twice_from=1, smallest=8, weights=None, relaxations=None):
+    """weights and relaxations are lists with one entry per level, and replace the standard choices.
+
+    cycles = 2 visits every level from twice_from downwards twice. With twice_from = 1 that is a W-cycle.
+    """
     c, se, sw = d, np.zeros_like(d), np.zeros_like(d)
     levels = []
     while c.shape[0] - 2 > smallest:
@@ -186,7 +173,7 @@ def box_setup(d, e, s, relax=1.0, lump=False, sweeps=1, cycles=1, smallest=8, we
         galerkin(c, e, s, se, sw, W, *coarse)
         c, e, s, se, sw = coarse
     levels.append((c, e, s, se, sw, np.zeros_like(c), np.zeros((1, 1, 8)), np.zeros_like(c), np.zeros_like(c), np.zeros_like(c)))
-    return tuple(levels), dense_inverse(c, e, s, se, sw), sweeps, cycles
+    return tuple(levels), dense_inverse(c, e, s, se, sw), sweeps, coarse_sweeps or sweeps, cycles, twice_from
 
 
 # Box multigrid: one cycle ---------------------------------------------------------------------
@@ -304,7 +291,7 @@ def box_ascend(levels, k, sweeps):
 @njit(fastmath=True)
 def box_apply(data, r, z):
     """A V-cycle, or with cycles = 2 a W-cycle, written with a counter for each level instead of recursion."""
-    levels, inverse, sweeps, cycles = data
+    levels, inverse, sweeps, coarse_sweeps, cycles, twice_from = data
     last = len(levels) - 1
     levels[0][7][:] = r
     levels[0][8][:] = 0.0
@@ -314,7 +301,7 @@ def box_apply(data, r, z):
     visits, k, down = np.zeros(last + 1, np.int64), 0, True
     while True:
         if down:
-            box_descend(levels, k, sweeps)
+            box_descend(levels, k, coarse_sweeps if k else sweeps)
             k += 1
             visits[k] = 1
             if k == last:
@@ -322,10 +309,10 @@ def box_apply(data, r, z):
                 down = False
         else:
             k -= 1
-            box_ascend(levels, k, sweeps)
+            box_ascend(levels, k, coarse_sweeps if k else sweeps)
             if k == 0:
                 break
-            if visits[k] < cycles:  # A second visit works on what the first one left.
+            if k >= twice_from and visits[k] < cycles:  # A second visit works on what the first one left.
                 visits[k] += 1
                 down = True
     z[:] = levels[0][8]

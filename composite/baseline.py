@@ -22,6 +22,7 @@ from composite.problems import make
 from heat.fast import multigrid_apply, multigrid_setup
 
 TOL, MOST = 1e-8, 500
+ALWAYS = 1e-3
 simulate_series, simulate_box, simulate_algebraic = (make_simulation(a) for a in (multigrid_apply, box_apply, algebraic_apply))
 
 
@@ -46,11 +47,21 @@ def aggregation(theta, **options):
 
 def candidates() -> dict:
     found = {f"series, relax {w}": series(w) for w in (0.9, 1.0, 1.15)}
-    for lump in (False, True):
-        for sweeps, cycles in ((1, 1), (2, 1), (1, 2)):
-            for relax in ((0.9, 1.0, 1.15, 1.3) if (sweeps, cycles) == (1, 1) else (1.0, 1.15)):
-                name = f"box, {'lumped' if lump else 'full'}, {'VW'[cycles - 1]}, {sweeps} sweeps, relax {relax}"
-                found[name] = box(lump=lump, sweeps=sweeps, cycles=cycles, relax=relax)
+    for relax in (0.9, 1.0, 1.15, 1.3):
+        found[f"box, lumped, V, relax {relax}"] = box(lump=ALWAYS, relax=relax)
+    found["box, full, V, relax 1.0"] = box(relax=1.0)
+    found["box, full, W, relax 1.0"] = box(relax=1.0, cycles=2)
+    for relax in (1.0, 1.15):
+        found[f"box, lumped, V, 2 sweeps, relax {relax}"] = box(lump=ALWAYS, sweeps=2, relax=relax)
+        found[f"box, lumped, W, relax {relax}"] = box(lump=ALWAYS, cycles=2, relax=relax)
+        found[f"box, lumped, W from grid 3, relax {relax}"] = box(lump=ALWAYS, cycles=2, twice_from=2, relax=relax)
+        for coarse in (2, 3):
+            found[f"box, lumped, V, {coarse} coarse sweeps, relax {relax}"] = box(lump=ALWAYS, coarse_sweeps=coarse, relax=relax)
+    found["box, lumped, W from grid 3, 2 coarse sweeps, relax 1.0"] = box(lump=ALWAYS, coarse_sweeps=2, cycles=2, twice_from=2)
+    for share in (0.2, 0.5, 0.8, 0.9, 0.95, 0.99):
+        found[f"box, lumped above {share}, W from grid 3, relax 1.15"] = box(lump=share, cycles=2, twice_from=2, relax=1.15)
+    for share in (0.5, 0.9):
+        found[f"box, lumped above {share}, V, relax 1.15"] = box(lump=share, relax=1.15)
     for theta in (0.1, 0.25, 0.5):
         found[f"classical AMG, theta {theta}"] = classical(theta)
     found["classical AMG, theta 0.25, relax 1.15"] = classical(0.25, relax=1.15)
@@ -74,6 +85,10 @@ def measure(problem, method, steps, guess=2, tol=TOL) -> dict:
     end = time.perf_counter()
     return dict(setup=middle - begin, solve=end - middle, iterations=int(counts.sum()), worst=float(residuals.max()),
                 converged=bool((residuals <= tol).all()))
+
+
+BASELINE = "box, lumped, W from grid 3, relax 1.15"  # Chosen by this search on validation layouts. See RESULTS.md.
+GUESS = 2  # Extrapolation from the last three solutions, chosen by composite.budget on validation layouts.
 
 
 def search(numbers, steps, names=None, guess=2) -> dict:
