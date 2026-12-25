@@ -9,7 +9,7 @@ One load per matrix, one CPU thread. The budget is the longest a network may tak
 ## What decides it
 
 - **Repeated solves rule it out.** With 10 or 100 loads per matrix, the small U-Net fits the budget nowhere: not at any tolerance, error size, error shape or problem tested. After its setup, sparse Cholesky takes about 10 ms per load at 65,025 unknowns in 2D, against 32 ms for the U-Net alone.
-- **At 10⁻², a 0.1% guess wins in 2D.** It already meets the tolerance, so the network replaces the solver. For errors proportional to the solution, the largest 2D sizes need about 0.9% error or less.
+- **At 10⁻², a 0.1% guess wins in 2D.** It already meets the tolerance, so the network replaces the solver. For errors proportional to the solution, almost every 2D size needs about 0.9% error or less.
 - **At 10⁻⁴ in 3D, the network is too slow.** With 1% error it would need to be about 6, 4 and 2 times as fast as the small U-Net at 29,791, 103,823 and 250,047 unknowns. The gap closes as size grows, so larger 3D problems are open.
 - **The kind of error matters as much as its size.** If the 1% that remains is purely rough, one load per matrix at 10⁻⁴ passes in 7 of 12 cases. CG removes rough error quickly. The rule did not count this, because nobody knows yet what error a trained network leaves.
 
@@ -25,9 +25,9 @@ These savings are smaller than the usual rule of thumb at the tight tolerances (
 
 ## The old pilot
 
-- Its tolerance was 10⁻⁸. The archive does not state this for the timing table, but the iteration counts published beside it (313, and 17% saved by a tenfold smaller error) reproduce only at 10⁻⁸.
+- Its tolerance was 10⁻⁸. The archive does not state this for the timing table, but the iteration counts published beside it reproduce only at 10⁻⁸: 313 iterations exactly, and a 16% saving from a tenfold smaller error, against 17% published. At 10⁻⁶ they would be about 200 and 50%.
 - Its 106 ms for multigrid includes setup.
-- The baselines here are stronger. On the same Poisson size and tolerance, sparse Cholesky took 99 ms in total, multigrid-CG 114 ms and Jacobi-CG 444 ms on this machine.
+- The baselines here are stronger. On the same Poisson size and tolerance, sparse Cholesky took 99 ms in total, multigrid-CG 115 ms and Jacobi-CG 445 ms on this machine.
 
 ## Limits
 
