@@ -63,9 +63,11 @@ def samples(number: int, split: str, n: int) -> dict[str, np.ndarray]:
         A = system.matrix()
         residual = system.b.ravel() - A @ system.previous.ravel()
         change = system.x.ravel() - system.previous.ravel()
-        rows.append([system.diag, system.right, system.down, residual.reshape(n, n), change.reshape(n, n)])
+        # What is left of the diagonal after the couplings. Taken here because it is lost to rounding in float32.
+        slack = A @ np.ones(n * n)
+        rows.append([system.diag, system.right, system.down, residual.reshape(n, n), change.reshape(n, n), slack.reshape(n, n)])
     data = np.array(rows, dtype=np.float32)
-    return dict(zip(("diag", "right", "down", "residual", "change"), data.swapaxes(0, 1)))
+    return dict(zip(("diag", "right", "down", "residual", "change", "slack"), data.swapaxes(0, 1)))
 
 
 def build(output: Path, split: str, per_group: int, n: int, pool) -> None:
