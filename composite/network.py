@@ -13,10 +13,14 @@ Stencils are tensors of shape (batch, 5, n, n): c, e, s, se, sw as in composite.
 from __future__ import annotations
 
 import math
+import time
 
+import numpy as np
 import torch
 from torch import nn
 from torch.nn import functional as F
+
+from composite import kernels
 
 FEATURES, TRANSFER, RELAX, KEEP = 4 * 11 + 8, 8, 4, 3
 
@@ -288,3 +292,36 @@ def design(designer: Designer, d, e, s, smallest: int = 8):
         relaxations.append(relax[0].numpy())
         A, mass = galerkin(A, neighbours(A), W), restrict(W, mass).clamp_min(0)
     return weights, relaxations
+
+
+class Chooser:
+    """The same choices as design, made while composite.kernels.box_setup builds the grids. Compiled around the network.
+
+    spent is the time in seconds that the network and its inputs and outputs took.
+    """
+
+    def __init__(self, designer: Designer):
+        self.designer, self.learn, self.spent = designer, designer.learn, 0.0
+
+    @torch.no_grad()
+    def __call__(self, k, stencil, mass, loss, W):
+        begin = time.perf_counter()
+        net, m = self.designer, W.shape[0] - 2
+        X, share = np.zeros((m, m, FEATURES), np.float32), np.zeros((m, m, 3))
+        kernels.pictures(*stencil, mass, loss, W, X, share)
+        if net.settings["size"] == "constant":
+            t = net.constants[min(k, 1)].expand(m, m, -1)
+        else:
+            t = net.nets[min(k, 1)](torch.from_numpy(X).permute(2, 0, 1)[None])[0].permute(1, 2, 0)
+        relax = t[..., TRANSFER:TRANSFER + RELAX]
+        if self.learn == "settings":
+            relax = relax.mean().expand_as(relax)
+        elif self.learn == "transfer":
+            relax = torch.zeros_like(relax)
+        relax = (2 * torch.sigmoid(relax + net.base)).reshape(m, m, 2, 2).permute(0, 2, 1, 3).reshape(2 * m, 2 * m).numpy()
+        if self.learn in ("transfer", "both", "keep"):
+            grow = torch.exp(3 * torch.tanh(t[..., :TRANSFER] / 3)).contiguous().numpy()
+            keep = t[..., TRANSFER + RELAX:].contiguous().numpy() if self.learn == "keep" else np.zeros((m, m, 3), np.float32)
+            kernels.reweigh(W, grow, keep, share)
+        self.spent += time.perf_counter() - begin
+        return relax

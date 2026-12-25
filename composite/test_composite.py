@@ -5,7 +5,7 @@ import torch
 from composite.baseline import BASELINE, candidates, measure
 from composite.evaluate import saving
 from composite.kernels import box_apply, box_prolong, box_restrict, box_setup
-from composite.network import BoxMultigrid, Designer, cg_errors, design
+from composite.network import BoxMultigrid, Chooser, Designer, cg_errors, design
 from composite.problems import HELD_OUT, PATTERNS, make
 from composite.train import flip, sample
 from heat.fast import residual
@@ -149,6 +149,16 @@ def test_untrained_network_is_the_standard_recipe():
     standard = box_setup(p.d, p.e, p.s, keep="losses")
     for a, b in zip(learned[0][:-1], standard[0][:-1]):
         assert np.allclose(a[5], b[5]) and np.allclose(a[6], b[6])
+
+
+@pytest.mark.parametrize("learn", ("settings", "smoother", "transfer", "both", "keep"))
+def test_compiled_choices_equal_the_ones_used_in_training(learn):
+    p, net = problem(3, 64), scrambled(learn)
+    weights, relaxations = design(net, p.d, p.e, p.s)
+    slow = box_setup(p.d, p.e, p.s, weights=weights, relaxations=relaxations)
+    fast = box_setup(p.d, p.e, p.s, choose=Chooser(net))
+    for a, b in zip(slow[0][:-1], fast[0][:-1]):
+        assert np.allclose(a[6], b[6], atol=1e-4) and np.allclose(a[5] * a[0], b[5] * b[0], atol=1e-4)
 
 
 def test_training_copy_predicts_the_compiled_solver():

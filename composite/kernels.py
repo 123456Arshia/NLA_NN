@@ -81,6 +81,67 @@ def interpolation(c, e, s, se, sw, keep, W):
 
 
 @jit
+def pictures(c, e, s, se, sw, mass, loss, W, X, share):
+    """What the network sees, as in composite.network.pictures, and the heat capacity over the three divisors of each block."""
+    n, m = c.shape[0] - 2, W.shape[0] - 2
+    typical = 0.0
+    for i in range(1, n + 1):
+        for j in range(1, n + 1):
+            typical += mass[i, j]
+    typical /= n * n
+    near = np.zeros(10)
+    for i in range(1, n + 1):
+        for j in range(1, n + 1):
+            I, J, part = (i - 1) // 2, (j - 1) // 2, 2 * ((i - 1) % 2) + (j - 1) % 2
+            near[0], near[1], near[2], near[3] = e[i, j - 1], e[i, j], s[i - 1, j], s[i, j]
+            near[4], near[5], near[6], near[7] = se[i - 1, j - 1], sw[i - 1, j + 1], sw[i, j], se[i, j]
+            near[8], near[9] = loss[i, j], mass[i, j]
+            scale = 1.0 / c[i, j]
+            for k in range(10):
+                v = near[k] * scale
+                X[I, J, 4 * k + part] = np.copysign(np.sqrt(np.sqrt(abs(v) + 1e-12)), v) if v != 0.0 else 0.0
+            X[I, J, 40 + part] = 0.3 * np.log10(c[i, j] / typical)
+            if part:
+                if part == 1:
+                    first, second = near[0] + near[4] + near[6], near[1] + near[5] + near[7]
+                    total = max(first + second + near[8], abs(first) + abs(second))
+                elif part == 2:
+                    first, second = near[2] + near[4] + near[5], near[3] + near[6] + near[7]
+                    total = max(first + second + near[8], abs(first) + abs(second))
+                else:
+                    first = second = 0.0
+                    for k in range(8):
+                        first += near[k]
+                        second += abs(near[k])
+                    total = max(first + near[8], second)
+                share[I, J, part - 1] = near[9] / max(total, 1e-12 * c[i, j])
+    for I in range(m):
+        for J in range(m):
+            for k in range(8):
+                v = W[I + 1, J + 1, k]
+                X[I, J, 44 + k] = np.copysign(np.sqrt(np.sqrt(abs(v) + 1e-12)), v) if v != 0.0 else 0.0
+
+
+@jit
+def reweigh(W, grow, keep, share):
+    """Multiply the weights by grow, keeping the sum of their sizes, then let the heat capacity shrink them."""
+    m = W.shape[0] - 2
+    for I in range(m):
+        for J in range(m):
+            for k, (a, b) in enumerate(((0, 2), (2, 4), (4, 8))):
+                old = new = 0.0
+                for q in range(a, b):
+                    v = W[I + 1, J + 1, q]
+                    old += abs(v)
+                    v *= grow[I, J, q]
+                    new += abs(v)
+                    W[I + 1, J + 1, q] = v
+                factor = (old / new if new > 1e-30 else 1.0) / (1.0 + share[I, J, k] * max(keep[I, J, k], 0.0))
+                for q in range(a, b):
+                    W[I + 1, J + 1, q] *= factor
+
+
+@jit
 def pattern(W, I, J, p):
     """The 3 x 3 fine values that a one at kept cell (I, J) spreads to."""
     p[0, 0], p[0, 1], p[0, 2] = W[I - 1, J - 1, 7], W[I - 1, J, 3], W[I - 1, J, 6]
@@ -161,10 +222,11 @@ def over(w, c):
 
 
 def box_setup(d, e, s, relax=1.0, coarse_relax=None, keep="losses", sweeps=1, coarse_sweeps=None, cycles=1, twice_from=1,
-              smallest=8, weights=None, relaxations=None):
+              smallest=8, weights=None, relaxations=None, choose=None):
     """weights and relaxations are lists with one entry per level, and replace the standard choices.
 
     keep is "none", "losses" or "all", see interpolation. The heat capacity of every fine cell is one.
+    choose(k, stencil, mass, loss, W) may instead change the standard weights W of level k and return its relaxations.
     cycles = 2 visits every level from twice_from downwards twice. With twice_from = 1 that is a W-cycle.
     """
     c, se, sw = d, np.zeros_like(d), np.zeros_like(d)
@@ -181,15 +243,18 @@ def box_setup(d, e, s, relax=1.0, coarse_relax=None, keep="losses", sweeps=1, co
             if keep == "losses":
                 losses(kept, mass, c, kept)
             interpolation(c, e, s, se, sw, kept, W)
+            picked = choose(k, (c, e, s, se, sw), mass, kept, W) if choose else None
             if keep == "losses":
                 fine, mass = mass, np.zeros((m + 2, m + 2))
                 box_restrict(W, fine, mass)
                 mass = np.maximum(mass, 0.0)  # Negative weights can make it negative.
         else:
-            W[1:-1, 1:-1] = weights[k]
+            W[1:-1, 1:-1], picked = weights[k], None
         w = np.full_like(c, coarse_relax if k and coarse_relax else relax)
         if relaxations is not None:
             w[1:-1, 1:-1] = relaxations[k]
+        elif picked is not None:
+            w[1:-1, 1:-1] = picked
         levels.append((c, e, s, se, sw, over(w, c), W, np.zeros_like(c), np.zeros_like(c), np.zeros_like(c)))
         coarse = tuple(np.zeros((m + 2, m + 2)) for _ in range(5))
         galerkin(c, e, s, se, sw, W, *coarse)

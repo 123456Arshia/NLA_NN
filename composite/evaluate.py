@@ -19,7 +19,7 @@ import torch
 
 from composite.baseline import BASELINE, GUESS, MOST, TOL, candidates, simulate_box
 from composite.kernels import box_setup
-from composite.network import Designer, design
+from composite.network import Chooser, Designer
 from composite.problems import make
 
 
@@ -37,10 +37,9 @@ def learned(folder: Path):
     cycles, twice_from = state["cycle"]
 
     def setup(p):
-        begin = time.perf_counter()
-        weights, relaxations = design(net, p.d, p.e, p.s)
-        spent = time.perf_counter() - begin
-        return box_setup(p.d, p.e, p.s, cycles=cycles, twice_from=twice_from, weights=weights, relaxations=relaxations), spent
+        chooser = Chooser(net)
+        data = box_setup(p.d, p.e, p.s, cycles=cycles, twice_from=twice_from, choose=chooser)
+        return data, chooser.spent
     return setup, simulate_box
 
 
