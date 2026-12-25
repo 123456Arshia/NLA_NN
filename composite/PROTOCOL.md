@@ -47,3 +47,12 @@ All of them run compiled, inside the same CG loop.
 - Warm-up first. Methods take turns. Each test simulation is timed several times, with at least 30 timed runs per method and set. Medians are over simulations, with the 25th to 75th percentile and a 95% bootstrap interval of the median saving.
 - Training time is reported separately.
 - Failures, if any, are listed.
+
+## Amendments
+
+All were made on validation data, before any test or held-out layout was opened.
+
+1. **The first baseline was flawed, and was repaired.** Its interpolation weights left out the heat lost through held sides. The first round of networks seemed to save about 15% of the iterations, but the learned weights differed from the standard ones almost only beside those sides. Putting the loss into the standard weights ("keeps losses") gave the baseline the whole gain. The baseline was then searched again. First-round results are kept in `results/training/first-round-*.json`, and are not evidence for or against the networks.
+2. **One more standard cycle was added to the search:** a W-cycle from the fourth grid down. It won, so it is the baseline.
+3. **Networks are timed with compiled input and output code.** The network's choices are the same to within float32 rounding, which a test checks.
+4. **Training on whole 256 × 256 layouts was added,** because gains on 128 × 128 windows did not carry over to whole validation layouts.

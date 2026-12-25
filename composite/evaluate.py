@@ -18,9 +18,14 @@ import numpy as np
 import torch
 
 from composite.baseline import BASELINE, GUESS, MOST, TOL, candidates, simulate_box
-from composite.kernels import box_setup
+from composite.kernels import box_apply, box_setup, make_choosing_simulation
 from composite.network import Chooser, Designer
 from composite.problems import make
+
+
+# Relative time of one iteration of a W-cycle from grid 4 and from grid 3 (counted from 0), measured on validation layouts.
+COSTS = {3: 1.0, 2: 1.13}
+simulate_choosing = make_choosing_simulation(box_apply)
 
 
 def standard(name: str = BASELINE):
@@ -28,19 +33,45 @@ def standard(name: str = BASELINE):
     return lambda p: (setup(p), 0.0), simulate
 
 
-def learned(folder: Path):
-    """A trained design. The network runs once, and its time is measured separately from the set-up around it."""
+def trained(folder: Path):
     state = torch.load(folder / "best.pt", map_location="cpu", weights_only=True)
     net = Designer(**state["settings"])
     net.load_state_dict(state["net"])
-    net.eval()
-    cycles, twice_from = state["cycle"]
+    return net.eval(), state["cycle"]
+
+
+def learned(folder: Path):
+    """A trained design. The network runs once, and its time is measured separately from the set-up around it."""
+    net, (cycles, twice_from) = trained(folder)
 
     def setup(p):
         chooser = Chooser(net)
         data = box_setup(p.d, p.e, p.s, cycles=cycles, twice_from=twice_from, choose=chooser)
         return data, chooser.spent
     return setup, simulate_box
+
+
+def fastest_of(folder: Path | None = None, rounds: int = 1):
+    """Try the standard multigrid, and the learned one if a folder is given, on early time steps. Keep the fastest.
+
+    Each is tried with W-cycles from grid 4 and from grid 3, which share one set-up. The trials are ordinary time
+    steps, solved to the same tolerance, so they cost only what the slower options lose on them.
+    """
+    net = trained(folder)[0] if folder else None
+
+    def setup(p):
+        plain, spent = box_setup(p.d, p.e, p.s, cycles=2, twice_from=3), 0.0
+        kinds = [plain]
+        if net:
+            chooser = Chooser(net)
+            kinds.append(box_setup(p.d, p.e, p.s, cycles=2, twice_from=3, choose=chooser))
+            spent = chooser.spent
+        return tuple(kind[:5] + (start,) for kind in kinds for start in COSTS), spent
+
+    def simulate(d, e, s, loads, amplitude, start, options, guess, tol, most):
+        costs = np.array(list(COSTS.values()) * (len(options) // len(COSTS)))
+        return simulate_choosing(d, e, s, loads, amplitude, start, options, costs, rounds, guess, tol, most)
+    return setup, simulate
 
 
 def run(problem, method, steps, tol=TOL) -> dict:
@@ -50,10 +81,10 @@ def run(problem, method, steps, tol=TOL) -> dict:
     begin = time.perf_counter()
     data, network = setup(problem)
     middle = time.perf_counter()
-    counts, residuals, _ = simulate(problem.d, problem.e, problem.s, problem.loads, amplitude, problem.start, data, GUESS, tol, MOST)
+    counts, residuals, *rest = simulate(problem.d, problem.e, problem.s, problem.loads, amplitude, problem.start, data, GUESS, tol, MOST)
     end = time.perf_counter()
     return dict(total=1e3 * (end - begin), setup=1e3 * (middle - begin - network), network=1e3 * network, solve=1e3 * (end - middle),
-                iterations=int(counts.sum()), worst=float(residuals.max()), failed=int((residuals > tol).sum()))
+                iterations=int(counts.sum()), worst=float(residuals.max()), failed=int((residuals > tol).sum()), winner=int(rest[1]) if len(rest) > 1 else None)
 
 
 def compare(split, numbers, n, methods, steps, repeats, tol=TOL, report=None) -> dict:
@@ -114,6 +145,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runs", type=Path, nargs="*", default=[])
     parser.add_argument("--also", nargs="*", default=[], help="other standard conditioners, by the names in composite.baseline")
+    parser.add_argument("--fallback", type=Path, nargs="*", default=[], help="trained designs, each with the standard multigrid as a fallback")
+    parser.add_argument("--standard-choice", action="store_true", help="also choose between the two standard cycles by trial")
+    parser.add_argument("--rounds", type=int, default=1, help="trial steps for each option")
     parser.add_argument("--split", default="val")
     parser.add_argument("--first", type=int, default=0)
     parser.add_argument("--count", type=int, default=20)
@@ -125,6 +159,9 @@ def main() -> None:
     args = parser.parse_args()
     torch.set_num_threads(1)
     methods = {"baseline": standard()} | {name: standard(name) for name in args.also} | {p.name: learned(p) for p in args.runs}
+    if args.standard_choice:
+        methods["standard, cycle by trial"] = fastest_of(rounds=args.rounds)
+    methods |= {f"{p.name} or standard, by trial": fastest_of(p, args.rounds) for p in args.fallback}
 
     def report(out):
         if args.output:

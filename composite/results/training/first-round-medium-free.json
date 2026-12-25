@@ -1,0 +1,73 @@
+{
+ "settings": {
+  "size": "medium",
+  "learn": "free",
+  "relax": 1.15
+ },
+ "cycle": [
+  2,
+  2
+ ],
+ "options": {
+  "data": "/tmp/cdata",
+  "output": "/tmp/cr/medium-free",
+  "size": "medium",
+  "learn": "free",
+  "cycles": "2",
+  "twice_from": "2",
+  "seed": "0",
+  "steps": "600",
+  "batch": "4",
+  "rate": "0.006",
+  "cg_steps": "8",
+  "train": "800",
+  "checks": "60",
+  "every": "100",
+  "start": "None"
+ },
+ "parameters": 98424,
+ "log": [
+  {
+   "step": 100,
+   "train": 0.2218390348373112,
+   "check": 0.19755059781445708,
+   "seconds": 98,
+   "skipped": 0
+  },
+  {
+   "step": 200,
+   "train": 0.16800752448494619,
+   "check": 0.15833510515136204,
+   "seconds": 201,
+   "skipped": 0
+  },
+  {
+   "step": 300,
+   "train": 0.15141738642069516,
+   "check": 0.14742131003286565,
+   "seconds": 307,
+   "skipped": 0
+  },
+  {
+   "step": 400,
+   "train": 0.1392774868616995,
+   "check": 0.14632668648713104,
+   "seconds": 428,
+   "skipped": 0
+  },
+  {
+   "step": 500,
+   "train": 0.14277072589483003,
+   "check": 0.14412028119526354,
+   "seconds": 552,
+   "skipped": 0
+  },
+  {
+   "step": 600,
+   "train": 0.1371665748376018,
+   "check": 0.14216945075963186,
+   "seconds": 664,
+   "skipped": 0
+  }
+ ]
+}

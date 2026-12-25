@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from composite.baseline import BASELINE, candidates, measure
-from composite.evaluate import saving
+from composite.evaluate import COSTS, saving, simulate_choosing
 from composite.kernels import box_apply, box_prolong, box_restrict, box_setup
 from composite.network import BoxMultigrid, Chooser, Designer, cg_errors, design
 from composite.problems import HELD_OUT, PATTERNS, make
@@ -196,3 +196,17 @@ def test_saving_is_a_paired_difference_of_medians():
 
 def test_measure_counts_every_step():
     assert measure(problem(0), candidates()[BASELINE], 5)["converged"]
+
+
+def test_choice_by_trial_drops_a_bad_conditioner_and_still_converges():
+    p = problem(2, 64)
+    good, bad = box_setup(p.d, p.e, p.s, cycles=2), box_setup(p.d, p.e, p.s, relax=0.1, cycles=2)
+    amplitude = p.amplitude(12)
+    run = lambda *options: simulate_choosing(p.d, p.e, p.s, p.loads, amplitude, p.start, options, np.ones(len(options)), 1, 2, 1e-8, 500)
+    alone = run(good)
+    for options, right in (((bad, good), 1), ((good, bad), 0)):
+        counts, residuals, last, winner = run(*options)
+        assert winner == right and residuals.max() <= 1e-8
+        assert np.abs(counts[5:] - alone[0][5:]).max() <= 1
+        assert np.allclose(last, alone[2], atol=1e-5 * np.abs(last).max())
+    assert COSTS[3] == 1.0

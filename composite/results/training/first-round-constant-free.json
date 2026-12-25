@@ -1,0 +1,59 @@
+{
+ "settings": {
+  "size": "constant",
+  "learn": "free",
+  "relax": 1.15
+ },
+ "cycle": [
+  2,
+  2
+ ],
+ "options": {
+  "data": "/tmp/cdata",
+  "output": "/tmp/cr/constant-free",
+  "size": "constant",
+  "learn": "free",
+  "cycles": "2",
+  "twice_from": "2",
+  "seed": "0",
+  "steps": "200",
+  "batch": "4",
+  "rate": "0.02",
+  "cg_steps": "8",
+  "train": "800",
+  "checks": "60",
+  "every": "50",
+  "start": "None"
+ },
+ "parameters": 24,
+ "log": [
+  {
+   "step": 50,
+   "train": 0.23365274054012466,
+   "check": 0.23507562407239338,
+   "seconds": 52,
+   "skipped": 0
+  },
+  {
+   "step": 100,
+   "train": 0.23683864255611908,
+   "check": 0.22423926992395354,
+   "seconds": 100,
+   "skipped": 0
+  },
+  {
+   "step": 150,
+   "train": 0.21307123991782195,
+   "check": 0.21153580489304957,
+   "seconds": 148,
+   "skipped": 0
+  },
+  {
+   "step": 200,
+   "train": 0.2137290371729552,
+   "check": 0.21319515325860602,
+   "seconds": 198,
+   "skipped": 0
+  }
+ ]
+}

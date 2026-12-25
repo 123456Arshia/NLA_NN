@@ -575,3 +575,79 @@ def make_simulation(apply):
             u3, u2, u1, x = u2, u1, x, u3
         return counts, residuals, u1
     return simulate
+
+
+def make_choosing_simulation(apply):
+    """make_simulation with several conditioners. It tries them in turn on early steps, then keeps the fastest."""
+
+    @njit(fastmath=True)
+    def simulate(d, e, s, loads, amplitude, start, options, costs, rounds, guess, tol, most):
+        """guess is -1 for zero, 0 for the previous solution, 1 or 2 to extrapolate from the last 2 or 3.
+
+        options is a tuple of conditioners and costs the relative time of one iteration with each. Steps 0 to 2
+        use the first one, because their guesses are poor. Then each option gets one step in each of the rounds.
+        The winner shrinks the residual most per unit of time.
+        Returns the iterations and the true relative residual of every step, the last solution and the winner.
+        """
+        n, steps = d.shape[0] - 2, amplitude.shape[0]
+        counts, residuals = np.zeros(steps, np.int64), np.zeros(steps)
+        x, u1, u2, u3 = start.copy(), start.copy(), np.zeros_like(d), np.zeros_like(d)
+        f, r, z, p, q = np.zeros_like(d), np.zeros_like(d), np.zeros_like(d), np.zeros_like(d), np.zeros_like(d)
+        many, winner = len(options), 0
+        gained, paid = np.zeros(many), np.full(many, 1e-300)
+        for t in range(steps):
+            trying = 3 <= t < 3 + many * rounds and many > 1
+            if t == 3 + many * rounds:
+                winner = int(np.argmax(gained / paid))
+            now = (t - 3) % many if trying else winner
+            order = min(guess, t)
+            for i in range(1, n + 1):
+                for j in range(1, n + 1):
+                    v = u1[i, j]
+                    for l in range(loads.shape[0]):
+                        v += amplitude[t, l] * loads[l, i, j]
+                    f[i, j] = v
+                    if order == 0:
+                        x[i, j] = u1[i, j]
+                    elif order == 1:
+                        x[i, j] = 2 * u1[i, j] - u2[i, j]
+                    elif order == 2:
+                        x[i, j] = 3 * (u1[i, j] - u2[i, j]) + u3[i, j]
+                    else:
+                        x[i, j] = 0.0
+            whole = np.sqrt(dot(f, f))
+            k, begin = 0, 0.0
+            while True:
+                residual(d, e, s, f, x, r)
+                size = np.sqrt(dot(r, r))
+                residuals[t] = size / whole
+                if k == 0:
+                    begin = size
+                if size <= tol * whole or k >= most:
+                    break
+                first, rz = True, 0.0
+                while size > 0.99 * tol * whole and k < most:
+                    apply(options[now], r, z)
+                    old, rz = rz, dot(r, z)
+                    beta = 0.0 if first else rz / old
+                    first = False
+                    for i in range(1, n + 1):
+                        for j in range(1, n + 1):
+                            p[i, j] = z[i, j] + beta * p[i, j]
+                    alpha = rz / product(d, e, s, p, q)
+                    total = 0.0
+                    for i in range(1, n + 1):
+                        for j in range(1, n + 1):
+                            x[i, j] += alpha * p[i, j]
+                            v = r[i, j] - alpha * q[i, j]
+                            r[i, j] = v
+                            total += v * v
+                    size = np.sqrt(total)
+                    k += 1
+            counts[t] = k
+            if trying and k:
+                gained[now] += np.log(begin / max(size, 1e-300))
+                paid[now] += k * costs[now]
+            u3, u2, u1, x = u2, u1, x, u3
+        return counts, residuals, u1, winner
+    return simulate
