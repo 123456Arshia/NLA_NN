@@ -27,7 +27,9 @@ In 3D it does not. One 64³ layout took 80 s to factorise and 0.3 s per solve.
 | our box multigrid, W-cycle from grid 3 | 9.5 | 15.5 | 168 | 15.2 |
 | hypre BoomerAMG, threshold 0.25 | 6.8 | 32.0 | 587 | 23.4 |
 
-On the three fibre layouts PFMG needs 63 to 79 iterations and the box multigrid 19 to 37, against 7 to 9 for BoomerAMG.
+A second run on the same layouts, with the machine quieter and 3 time steps each, gave PFMG 8.9 s, our V-cycle 10.5 s, our W-cycle 10.4 s and BoomerAMG 18.1 s (`results/three/hypre-second-run.md`). PFMG was fastest both times, so it is the method to beat unless our code gets faster.
+
+On the three fibre layouts (first run) PFMG needs 63 to 79 iterations and the box multigrid 19 to 37, against 7 to 9 for BoomerAMG.
 
 ## Room for a network
 
