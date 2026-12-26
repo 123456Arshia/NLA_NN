@@ -114,31 +114,56 @@ def galerkin(C, W, D):
 
 @jit
 def restrict(W, r, F):
-    n = r.shape[0] - 2
+    """F = P'r. Goes block by block, and skips the weights that are always zero."""
+    m = (r.shape[0] - 2) // 2
     F[:] = 0.0
-    for i in range(1, n + 1):
-        for j in range(1, n + 1):
-            for k in range(1, n + 1):
-                I, J, K, v, w = (i + 1) // 2, (j + 1) // 2, (k + 1) // 2, r[i, j, k], W[i, j, k]
-                F[I, J, K] += w[0] * v
-                F[I, J, K + 1] += w[1] * v
-                F[I, J + 1, K] += w[2] * v
-                F[I, J + 1, K + 1] += w[3] * v
-                F[I + 1, J, K] += w[4] * v
-                F[I + 1, J, K + 1] += w[5] * v
-                F[I + 1, J + 1, K] += w[6] * v
-                F[I + 1, J + 1, K + 1] += w[7] * v
+    for I in range(1, m + 1):
+        i = 2 * I - 1
+        for J in range(1, m + 1):
+            j = 2 * J - 1
+            for K in range(1, m + 1):
+                k = 2 * K - 1
+                a, b, c = r[i, j, k + 1], r[i, j + 1, k], r[i + 1, j, k]
+                d, e, f, g = r[i, j + 1, k + 1], r[i + 1, j, k + 1], r[i + 1, j + 1, k], r[i + 1, j + 1, k + 1]
+                A, B, C = W[i, j, k + 1], W[i, j + 1, k], W[i + 1, j, k]
+                D, E, G, H = W[i, j + 1, k + 1], W[i + 1, j, k + 1], W[i + 1, j + 1, k], W[i + 1, j + 1, k + 1]
+                F[I, J, K] += r[i, j, k] + A[0] * a + B[0] * b + C[0] * c + D[0] * d + E[0] * e + G[0] * f + H[0] * g
+                F[I, J, K + 1] += A[1] * a + D[1] * d + E[1] * e + H[1] * g
+                F[I, J + 1, K] += B[2] * b + D[2] * d + G[2] * f + H[2] * g
+                F[I + 1, J, K] += C[4] * c + E[4] * e + G[4] * f + H[4] * g
+                F[I, J + 1, K + 1] += D[3] * d + H[3] * g
+                F[I + 1, J, K + 1] += E[5] * e + H[5] * g
+                F[I + 1, J + 1, K] += G[6] * f + H[6] * g
+                F[I + 1, J + 1, K + 1] += H[7] * g
 
 
 @jit
 def prolong(W, X, x):
-    n = x.shape[0] - 2
-    for i in range(1, n + 1):
-        for j in range(1, n + 1):
-            for k in range(1, n + 1):
-                I, J, K, w = (i + 1) // 2, (j + 1) // 2, (k + 1) // 2, W[i, j, k]
-                x[i, j, k] += (w[0] * X[I, J, K] + w[1] * X[I, J, K + 1] + w[2] * X[I, J + 1, K] + w[3] * X[I, J + 1, K + 1]
-                               + w[4] * X[I + 1, J, K] + w[5] * X[I + 1, J, K + 1] + w[6] * X[I + 1, J + 1, K] + w[7] * X[I + 1, J + 1, K + 1])
+    """x += P X."""
+    m = (x.shape[0] - 2) // 2
+    for I in range(1, m + 1):
+        i = 2 * I - 1
+        for J in range(1, m + 1):
+            j = 2 * J - 1
+            for K in range(1, m + 1):
+                k = 2 * K - 1
+                a, b, c, d = X[I, J, K], X[I, J, K + 1], X[I, J + 1, K], X[I, J + 1, K + 1]
+                e, f, g, h = X[I + 1, J, K], X[I + 1, J, K + 1], X[I + 1, J + 1, K], X[I + 1, J + 1, K + 1]
+                x[i, j, k] += a
+                w = W[i, j, k + 1]
+                x[i, j, k + 1] += w[0] * a + w[1] * b
+                w = W[i, j + 1, k]
+                x[i, j + 1, k] += w[0] * a + w[2] * c
+                w = W[i + 1, j, k]
+                x[i + 1, j, k] += w[0] * a + w[4] * e
+                w = W[i, j + 1, k + 1]
+                x[i, j + 1, k + 1] += w[0] * a + w[1] * b + w[2] * c + w[3] * d
+                w = W[i + 1, j, k + 1]
+                x[i + 1, j, k + 1] += w[0] * a + w[1] * b + w[4] * e + w[5] * f
+                w = W[i + 1, j + 1, k]
+                x[i + 1, j + 1, k] += w[0] * a + w[2] * c + w[4] * e + w[6] * g
+                w = W[i + 1, j + 1, k + 1]
+                x[i + 1, j + 1, k + 1] += w[0] * a + w[1] * b + w[2] * c + w[3] * d + w[4] * e + w[5] * f + w[6] * g + w[7] * h
 
 
 @jit
@@ -155,6 +180,21 @@ def half_sweep(d, x, y, z, w, f, u, colour):
         for j in range(1, n + 1):
             for k in range(1 + (i + j + colour) % 2, n + 1, 2):
                 u[i, j, k] += w[i, j, k] * seven(d, x, y, z, f, u, i, j, k)
+
+
+@jit
+def first_sweeps(d, x, y, z, w, f, u):
+    """Both half sweeps from a guess of zero. The first colour has nothing to subtract yet."""
+    n = d.shape[0] - 2
+    for i in range(1, n + 1):
+        for j in range(1, n + 1):
+            for k in range(1 + (i + j) % 2, n + 1, 2):
+                u[i, j, k] = w[i, j, k] * f[i, j, k]
+    for i in range(1, n + 1):
+        for j in range(1, n + 1):
+            for k in range(1 + (i + j + 1) % 2, n + 1, 2):
+                u[i, j, k] = w[i, j, k] * (f[i, j, k] + x[i, j, k] * u[i, j, k + 1] + x[i, j, k - 1] * u[i, j, k - 1] + y[i, j, k] * u[i, j + 1, k]
+                                           + y[i, j - 1, k] * u[i, j - 1, k] + z[i, j, k] * u[i + 1, j, k] + z[i - 1, j, k] * u[i - 1, j, k])
 
 
 @jit
@@ -249,14 +289,12 @@ def box_apply(data, r, out):
     levels, inverse, cycles, twice_from = data
     last = len(levels) - 1
     levels[0][7][:] = r
-    levels[0][8][:] = 0.0
     visits, k, down = np.zeros(last + 1, np.int64), 0, True
     while True:
         if down:
             d, x, y, z, C, w, W, f, u, rest = levels[k]
             if k == 0:
-                half_sweep(d, x, y, z, w, f, u, 0)
-                half_sweep(d, x, y, z, w, f, u, 1)
+                first_sweeps(d, x, y, z, w, f, u)
                 residual(d, x, y, z, f, u, rest)
             else:
                 sweep(C, w, f, u, False)
@@ -295,13 +333,45 @@ def dot(a, b):
     return total
 
 
+@jit
+def advance(d, x, y, z, h, beta, p, q):
+    """p = h + beta p and q = A p. Returns p'q."""
+    n, total = d.shape[0] - 2, 0.0
+    for i in range(1, n + 1):
+        for j in range(1, n + 1):
+            for k in range(1, n + 1):
+                p[i, j, k] = h[i, j, k] + beta * p[i, j, k]
+    for i in range(1, n + 1):
+        for j in range(1, n + 1):
+            for k in range(1, n + 1):
+                v = (d[i, j, k] * p[i, j, k] - x[i, j, k] * p[i, j, k + 1] - x[i, j, k - 1] * p[i, j, k - 1] - y[i, j, k] * p[i, j + 1, k]
+                     - y[i, j - 1, k] * p[i, j - 1, k] - z[i, j, k] * p[i + 1, j, k] - z[i - 1, j, k] * p[i - 1, j, k])
+                q[i, j, k] = v
+                total += v * p[i, j, k]
+    return total
+
+
+@jit
+def update(alpha, p, q, u, r):
+    """u += alpha p and r -= alpha q. Returns r'r."""
+    n, total = u.shape[0] - 2, 0.0
+    for i in range(1, n + 1):
+        for j in range(1, n + 1):
+            for k in range(1, n + 1):
+                u[i, j, k] += alpha * p[i, j, k]
+                v = r[i, j, k] - alpha * q[i, j, k]
+                r[i, j, k] = v
+                total += v * v
+    return total
+
+
 @njit(fastmath=True)
 def simulate(d, x, y, z, loads, amplitude, start, data, guess, tol, most):
     """The whole simulation, as in composite.kernels.make_simulation."""
     steps = amplitude.shape[0]
     counts, residuals = np.zeros(steps, np.int64), np.zeros(steps)
     u, u1, u2, u3 = start.copy(), start.copy(), np.zeros_like(d), np.zeros_like(d)
-    f, r, h, p, q, zero = (np.zeros_like(d), np.zeros_like(d), np.zeros_like(d), np.zeros_like(d), np.zeros_like(d), np.zeros_like(d))
+    f, r, h, p, q = np.zeros_like(d), np.zeros_like(d), np.zeros_like(d), np.zeros_like(d), np.zeros_like(d)
     for t in range(steps):
         order = min(guess, t)
         f[:] = u1
@@ -328,12 +398,7 @@ def simulate(d, x, y, z, loads, amplitude, start, data, guess, tol, most):
                 old, rz = rz, dot(r, h)
                 beta = 0.0 if first else rz / old
                 first = False
-                p[:] = h + beta * p
-                residual(d, x, y, z, zero, p, q)
-                alpha = -rz / dot(p, q)
-                u += alpha * p
-                r += alpha * q
-                size = np.sqrt(dot(r, r))
+                size = np.sqrt(update(rz / advance(d, x, y, z, h, beta, p, q), p, q, u, r))
                 k += 1
         counts[t] = k
         u3, u2, u1, u = u2, u1, u, u3

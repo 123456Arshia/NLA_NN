@@ -23,6 +23,7 @@ from composite.network3 import LEARN, SEVEN, SIZES, BoxMultigrid, Designer, Leve
 from composite.problems3 import INNER, make
 
 FULL, TIMES, FLIPS = 64, (6, 25), 48
+SAVE_MEMORY = False  # Recompute every cycle in the backward pass instead of storing it.
 PERMUTATIONS = ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0))
 
 
@@ -81,11 +82,13 @@ def rate(net, batch, cg_steps: int, cycle) -> torch.Tensor:
     precondition, level = BoxMultigrid(C, net, *cycle), Level(C, True)
     total = 0.0
     for error in batch[:, 4:].unbind(1):
-        total = total + cg_errors(C, level.product(error), error, precondition, cg_steps)[:, -1].log() / cg_steps
+        total = total + cg_errors(C, level.product(error), error, precondition, cg_steps, SAVE_MEMORY)[:, -1].log() / cg_steps
     return total / (batch.shape[1] - 4)
 
 
 def work(rank: int, args) -> None:
+    global SAVE_MEMORY
+    SAVE_MEMORY = args.save_memory
     if args.workers > 1:
         torch.set_num_threads(1)
         torch.distributed.init_process_group("gloo", init_method=f"file://{(args.output / 'meeting').resolve()}", rank=rank, world_size=args.workers)
@@ -100,11 +103,13 @@ def main() -> None:
     parser.add_argument("--learn", default="both", choices=LEARN)
     parser.add_argument("--cycles", type=int, default=1, help="1 for a V-cycle, 2 for a W-cycle")
     parser.add_argument("--twice-from", type=int, default=1, help="first grid that a W-cycle visits twice, 0 is the finest")
-    parser.add_argument("--window", type=int, default=32, choices=(32, 64), help="64 is the whole layout")
+    parser.add_argument("--window", type=int, default=32, choices=(16, 32, 64), help="64 is the whole layout")
     parser.add_argument("--smallest", type=int, help="side of the coarsest grid. The default gives as many grids as 4 on 64")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--steps", type=int, default=400)
     parser.add_argument("--batch", type=int, default=2)
+    parser.add_argument("--micro", type=int, help="problems held in memory at once. The default is the whole batch")
+    parser.add_argument("--save-memory", action="store_true", help="slower, with much less memory")
     parser.add_argument("--rate", type=float, default=5e-3)
     parser.add_argument("--cg-steps", type=int, default=8)
     parser.add_argument("--train", type=int, default=1200)

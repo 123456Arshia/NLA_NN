@@ -6,6 +6,7 @@ from scipy.sparse.linalg import spsolve
 from composite.kernels3 import OFFSETS, box_apply, box_setup, interpolation, losses, prolong, restrict, simulate, widen
 from composite.network3 import PAIRS, SIGNS, BoxMultigrid, Designer, Level, bits, cg_errors, design, relaxations, reweigh, stencil
 from composite.problems3 import HELD_OUT, INNER, PATTERNS, make
+from composite import train3
 from composite.train3 import flip, rate, sample
 
 
@@ -166,3 +167,33 @@ def test_untrained_network_is_the_standard_recipe():
     a, b = box_setup(p.d, p.x, p.y, p.z), box_setup(p.d, p.x, p.y, p.z, choose=design(Designer("medium")))
     for u, v in zip(a[0], b[0]):
         assert np.allclose(u[5], v[5], rtol=1e-6) and np.allclose(u[6], v[6], atol=1e-9)
+
+
+def test_training_continues_and_splits_batches_without_changing_the_result(tmp_path, monkeypatch):
+    def run(name, *extra):
+        monkeypatch.setattr("sys.argv", ["train3", "--data", str(tmp_path), "--output", str(tmp_path / name), "--size", "small", "--train", "3", "--checks", "2",
+                                         "--window", "16", "--batch", "4", "--cg-steps", "2", "--every", "2", *extra])
+        train3.main()
+        return torch.load(tmp_path / name / "last.pt", weights_only=True)
+    whole = run("whole", "--steps", "4")
+    small = run("small", "--steps", "4", "--micro", "1", "--save-memory")
+    assert whole["step"] == 4 and whole["best"] == pytest.approx(small["best"], rel=1e-4)
+    for a, b in zip(whole["net"].values(), small["net"].values()):
+        assert torch.allclose(a, b, atol=1e-4)
+    # Interrupt after the first save, then continue.
+    (tmp_path / "cut").mkdir()
+    step = torch.optim.Adam.step
+
+    def stopping(self, *a, **k):
+        stopping.count += 1
+        if stopping.count == 4:
+            raise KeyboardInterrupt
+        return step(self, *a, **k)
+    stopping.count = 0
+    monkeypatch.setattr(torch.optim.Adam, "step", stopping)
+    with pytest.raises(KeyboardInterrupt):
+        run("cut", "--steps", "4")
+    monkeypatch.setattr(torch.optim.Adam, "step", step)
+    again = run("cut", "--steps", "4")
+    for a, b in zip(whole["net"].values(), again["net"].values()):
+        assert torch.equal(a, b)

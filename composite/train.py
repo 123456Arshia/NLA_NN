@@ -125,9 +125,10 @@ def train(args, rank: int, kit=None) -> None:
     kit = kit or sys.modules[__name__]
     device = "cuda" if torch.cuda.is_available() else "cpu"
     torch.manual_seed(args.seed)
-    data, checks = kit.load(args.data, "train", args.train, args.window).to(device), kit.load(args.data, "val", args.checks, args.window).to(device)
+    data, checks = kit.load(args.data, "train", args.train, args.window), kit.load(args.data, "val", args.checks, args.window)
     net, cycle = kit.Designer(args.size, args.learn).to(device), (args.cycles, args.twice_from)
     grids = (*cycle, args.smallest)
+    micro = getattr(args, "micro", None) or args.batch  # Problems held in memory at once. It does not change the result.
     if args.start:
         net.load_state_dict(torch.load(args.start / "best.pt", map_location=device, weights_only=True)["net"])
     optimiser = torch.optim.Adam(net.parameters(), lr=args.rate)
@@ -136,7 +137,8 @@ def train(args, rank: int, kit=None) -> None:
 
     @torch.no_grad()
     def check() -> float:
-        return float(torch.cat([kit.rate(net, checks[i:i + 10], args.cg_steps, grids) for i in range(0, len(checks), 10)]).mean().exp())
+        size = min(10, 2 * micro)
+        return float(torch.cat([kit.rate(net, checks[i:i + size].to(device), args.cg_steps, grids) for i in range(0, len(checks), size)]).mean().exp())
 
     saved, first, log, best, spent = args.output / "last.pt", 0, [], math.inf, 0.0
     if saved.exists():
@@ -153,10 +155,13 @@ def train(args, rank: int, kit=None) -> None:
     for step in range(first, args.steps):
         # The order depends only on the seed and the step, so a continued run sees the same batches.
         draw = np.random.default_rng([args.seed, step, rank])
-        batch = kit.flip(data[torch.from_numpy(draw.integers(0, len(data), args.batch)).to(device)], int(draw.integers(kit.FLIPS)))
-        loss = kit.rate(net, batch, args.cg_steps, grids).mean()
+        batch, kind = data[torch.from_numpy(draw.integers(0, len(data), args.batch))], int(draw.integers(kit.FLIPS))
         optimiser.zero_grad(set_to_none=True)
-        loss.backward()
+        loss = 0.0
+        for part in batch.split(micro):
+            share = kit.rate(net, kit.flip(part.to(device), kind), args.cg_steps, grids).sum() / args.batch
+            share.backward()
+            loss += share.item()
         if args.workers > 1:
             for part in net.parameters():
                 if part.grad is None:
@@ -169,7 +174,7 @@ def train(args, rank: int, kit=None) -> None:
         else:
             skipped += 1
         schedule.step()
-        total += loss.item()
+        total += loss
         if rank == 0 and ((step + 1) % args.every == 0 or step + 1 == args.steps):
             row = dict(step=step + 1, train=math.exp(total / (step % args.every + 1)), check=check(), seconds=round(spent + time.time() - begin), skipped=skipped)
             total = 0.0
