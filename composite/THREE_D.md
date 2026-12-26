@@ -55,7 +55,7 @@ Short trials on 32³ windows, batch 4, checked on 40 validation windows. The num
 | large network | 0.1709 | 0.1710 |
 | medium network, W-cycle from grid 3 (standard recipe: 0.1655) | 0.1640 | stopped |
 
-So after a short training the networks do little more than a few tuned constants. They can learn more than that: trained on three fixed validation windows for 75 steps, the large network cut the predicted iterations by 22%, 5% and 5%, and the medium one by 17%, 4% and 4%. That shows capacity, not generalisation. The long run therefore uses the large network, more materials and whole layouts.
+So after a short training the networks do little more than a few tuned constants. They can learn more than that: trained on three fixed validation windows for 75 steps, the large network cut the predicted iterations by 22%, 5% and 5%, and the medium one by 17%, 4% and 4%. That shows capacity, not generalisation. The large network also costs more to run, about 440 ms per matrix against 170 to 190 ms. The long run therefore trains both sizes on blocks, keeps the one with the lower total time, and continues it on whole layouts.
 
 ### The standard box multigrid is now the one to beat
 

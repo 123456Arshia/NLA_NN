@@ -67,6 +67,7 @@ def main() -> None:
     parser.add_argument("--target", type=int, default=100, help="scale the solve time to a simulation of this many steps")
     parser.add_argument("--tol", type=float, default=1e-8)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--pick", type=Path, help="write the name of the trained run with the lowest total time to this file")
     args = parser.parse_args()
     torch.set_num_threads(1)
     methods = {name: (options, [0.0]) for name, options in STANDARD.items()} | {folder.name: learned(folder) for folder in args.runs}
@@ -85,6 +86,12 @@ def main() -> None:
     ordered = {"baseline": found[base]} | {name: rows for name, rows in found.items() if name != base}
     print(f"{args.split}: {args.count} layouts, {args.n} x {args.n} x {args.n}, {args.steps} steps scaled to {args.target}. The baseline is {base}.")
     print(table(ordered, args.steps, args.target))
+    if args.pick:
+        # The geometric mean over the layouts is less noisy than the median.
+        cost = lambda row: row["setup"] + row["network"] + row["solve"] * args.target / args.steps
+        name = min((folder.name for folder in args.runs), key=lambda name: np.mean([np.log(cost(layout[0])) for layout in found[name]]))
+        args.pick.write_text(name)
+        print(f"Lowest total time: {name}")
 
 
 if __name__ == "__main__":

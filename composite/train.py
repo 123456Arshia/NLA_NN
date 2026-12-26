@@ -188,10 +188,9 @@ def train(args, rank: int, kit=None) -> None:
         schedule.step()
         total += loss
         if rank == 0 and ((step + 1) % args.every == 0 or step + 1 == args.steps):
-            row = dict(step=step + 1, train=math.exp(total / (step % args.every + 1)), check=check(), seconds=round(spent + time.time() - begin), skipped=skipped)
+            row = dict(step=step + 1, train=math.exp(total / (step % args.every + 1)), check=check(), seconds=round(spent + time.time() - begin, 1), skipped=skipped)
             total = 0.0
             log.append(row)
-            print("  ".join(f"{k} {v:.4g}" for k, v in row.items()), flush=True)
             weights = dict(settings=net.settings, cycle=cycle, net=net.state_dict(), step=step + 1)
             if row["check"] < best:
                 best = row["check"]
@@ -199,6 +198,7 @@ def train(args, rank: int, kit=None) -> None:
             state = weights | dict(optimiser=optimiser.state_dict(), schedule=schedule.state_dict(), log=log, best=best, spent=row["seconds"])
             torch.save(state, args.output / "partial.pt")
             (args.output / "partial.pt").replace(saved)
+            print("  ".join(f"{k} {v:.4g}" for k, v in row.items()), flush=True)
     if rank == 0:
         (args.output / "done.json").write_text(json.dumps(dict(settings=net.settings, cycle=cycle, options={k: str(v) for k, v in vars(args).items()},
                                                               parameters=sum(p.numel() for p in net.parameters()), log=log), indent=1))

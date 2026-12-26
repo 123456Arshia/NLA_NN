@@ -16,7 +16,7 @@ Written before the long training, so before any 3D result exists that could shap
 
 **Order of work**
 
-1. Train one large network as in the Colab notebook. Look only at validation layouts.
+1. Train a medium and a large network on small blocks, as in the Colab notebook. The large one learns more but costs more to run: about 440 ms per matrix against 170 to 190 ms, which is 5% and 2% of a 9.1 s simulation. The one with the lower total time on validation layouts 100 to 114 continues on whole layouts. Judge the result on validation layouts 0 to 29.
 2. **Stop rule.** If that network saves less than 5% of total time on 30 validation layouts, against the baseline, no more networks of this design are trained and the answer is reported as no. No test layout is opened for it. *(chosen)*
 3. Otherwise train at least three networks, better five, that differ only in their random start.
 4. Fix the number of test layouts from the spread on validation layouts, so that the 95% interval of the time saving is about ±2.5 points. Write it here before the test.
