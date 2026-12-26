@@ -8,6 +8,7 @@ from the extrapolated starting guess of a real simulation.
 from __future__ import annotations
 
 import os
+import sys
 
 for _name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(_name, "1")
@@ -26,7 +27,7 @@ from scipy.sparse import linalg as spla
 from composite.network import BoxMultigrid, Designer, cg_errors
 from composite.problems import make
 
-WINDOW, WARM_STEPS = 128, 5
+WINDOW, WARM_STEPS, FLIPS = 128, 5, 8
 
 
 def sample(job) -> np.ndarray:
@@ -119,11 +120,13 @@ def main() -> None:
         torch.multiprocessing.spawn(work, (args,), args.workers)
 
 
-def train(args, rank: int) -> None:
+def train(args, rank: int, kit=None) -> None:
+    """kit is the module with the parts that depend on the dimension: load, Designer, rate, flip and FLIPS."""
+    kit = kit or sys.modules[__name__]
     device = "cuda" if torch.cuda.is_available() else "cpu"
     torch.manual_seed(args.seed)
-    data, checks = load(args.data, "train", args.train, args.window).to(device), load(args.data, "val", args.checks, args.window).to(device)
-    net, cycle = Designer(args.size, args.learn).to(device), (args.cycles, args.twice_from)
+    data, checks = kit.load(args.data, "train", args.train, args.window).to(device), kit.load(args.data, "val", args.checks, args.window).to(device)
+    net, cycle = kit.Designer(args.size, args.learn).to(device), (args.cycles, args.twice_from)
     grids = (*cycle, args.smallest)
     if args.start:
         net.load_state_dict(torch.load(args.start / "best.pt", map_location=device, weights_only=True)["net"])
@@ -133,7 +136,7 @@ def train(args, rank: int) -> None:
 
     @torch.no_grad()
     def check() -> float:
-        return float(torch.cat([rate(net, checks[i:i + 10], args.cg_steps, grids) for i in range(0, len(checks), 10)]).mean().exp())
+        return float(torch.cat([kit.rate(net, checks[i:i + 10], args.cg_steps, grids) for i in range(0, len(checks), 10)]).mean().exp())
 
     saved, first, log, best, spent = args.output / "last.pt", 0, [], math.inf, 0.0
     if saved.exists():
@@ -150,8 +153,8 @@ def train(args, rank: int) -> None:
     for step in range(first, args.steps):
         # The order depends only on the seed and the step, so a continued run sees the same batches.
         draw = np.random.default_rng([args.seed, step, rank])
-        batch = flip(data[torch.from_numpy(draw.integers(0, len(data), args.batch)).to(device)], int(draw.integers(8)))
-        loss = rate(net, batch, args.cg_steps, grids).mean()
+        batch = kit.flip(data[torch.from_numpy(draw.integers(0, len(data), args.batch)).to(device)], int(draw.integers(kit.FLIPS)))
+        loss = kit.rate(net, batch, args.cg_steps, grids).mean()
         optimiser.zero_grad(set_to_none=True)
         loss.backward()
         if args.workers > 1:
