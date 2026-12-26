@@ -197,3 +197,22 @@ def test_training_continues_and_splits_batches_without_changing_the_result(tmp_p
     again = run("cut", "--steps", "4")
     for a, b in zip(whole["net"].values(), again["net"].values()):
         assert torch.equal(a, b)
+
+
+def test_training_recovers_when_the_gpu_is_full(tmp_path, monkeypatch, capsys):
+    real = train3.rate
+
+    def full(net, batch, *rest):
+        if torch.is_grad_enabled() and (len(batch) > 1 or not train3.SAVE_MEMORY):
+            raise torch.cuda.OutOfMemoryError("full")
+        return real(net, batch, *rest)
+    found = {}
+    for name, function in (("normal", real), ("full", full)):
+        monkeypatch.setattr(train3, "rate", function)
+        monkeypatch.setattr("sys.argv", ["train3", "--data", str(tmp_path), "--output", str(tmp_path / name), "--size", "small", "--train", "2", "--checks", "1",
+                                         "--window", "16", "--batch", "4", "--cg-steps", "1", "--every", "2", "--steps", "2"])
+        train3.main()
+        found[name] = torch.load(tmp_path / name / "last.pt", weights_only=True)["net"]
+    assert "continuing with 1 at once and less stored" in capsys.readouterr().out
+    for a, b in zip(found["normal"].values(), found["full"].values()):
+        assert torch.allclose(a, b, atol=1e-4)

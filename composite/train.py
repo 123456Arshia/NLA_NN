@@ -137,7 +137,7 @@ def train(args, rank: int, kit=None) -> None:
 
     @torch.no_grad()
     def check() -> float:
-        size = min(10, 2 * micro)
+        size = min(10, micro)
         return float(torch.cat([kit.rate(net, checks[i:i + size].to(device), args.cg_steps, grids) for i in range(0, len(checks), size)]).mean().exp())
 
     saved, first, log, best, spent = args.output / "last.pt", 0, [], math.inf, 0.0
@@ -156,12 +156,24 @@ def train(args, rank: int, kit=None) -> None:
         # The order depends only on the seed and the step, so a continued run sees the same batches.
         draw = np.random.default_rng([args.seed, step, rank])
         batch, kind = data[torch.from_numpy(draw.integers(0, len(data), args.batch))], int(draw.integers(kit.FLIPS))
-        optimiser.zero_grad(set_to_none=True)
-        loss = 0.0
-        for part in batch.split(micro):
-            share = kit.rate(net, kit.flip(part.to(device), kind), args.cg_steps, grids).sum() / args.batch
-            share.backward()
-            loss += share.item()
+        while True:
+            try:
+                optimiser.zero_grad(set_to_none=True)
+                loss = 0.0
+                for part in batch.split(micro):
+                    share = kit.rate(net, kit.flip(part.to(device), kind), args.cg_steps, grids).sum() / args.batch
+                    share.backward()
+                    loss += share.item()
+                break
+            except torch.cuda.OutOfMemoryError:
+                if micro == 1 and getattr(kit, "SAVE_MEMORY", True):
+                    raise
+            if micro == 1:
+                kit.SAVE_MEMORY = True
+            micro = max(1, micro // 2)
+            share = None
+            torch.cuda.empty_cache()
+            print(f"out of memory, continuing with {micro} at once" + (" and less stored" if getattr(kit, "SAVE_MEMORY", False) else ""), flush=True)
         if args.workers > 1:
             for part in net.parameters():
                 if part.grad is None:

@@ -43,3 +43,16 @@ The network would choose all interpolation factors and relaxations of the box V-
 | the same network on 40 of its training windows | 40 | 3.2% | 1.9% | −1% to 25% |
 
 The savings are predicted from the convergence rate over 8 CG steps, not from timed simulations. Tuning by gradient descent may miss better numbers, so 11% is what was reached, not a proven bound. The network does no better on its own training windows, so more data alone would not help. A larger network or longer training might.
+
+## Before the long training
+
+Short trials on 32³ windows, batch 4, checked on 40 validation windows. The number is the error factor per CG step, lower is better, and the standard recipe gives 0.1753.
+
+| Variant | After 100 steps | After 200 |
+|:--|--:|--:|
+| 68 constants, no network | 0.1725 | 0.1720 |
+| medium network, four times the learning rate | 0.1719 | stopped at 150: 0.1721 |
+| large network | 0.1709 | 0.1710 |
+| medium network, W-cycle from grid 3 (standard recipe: 0.1655) | 0.1640 | stopped |
+
+So after a short training the networks do little more than a few tuned constants. They can learn more than that: trained on three fixed validation windows for 75 steps, the large network cut the predicted iterations by 22%, 5% and 5%, and the medium one by 17%, 4% and 4%. That shows capacity, not generalisation. The long run therefore uses the large network, more materials and whole layouts.
