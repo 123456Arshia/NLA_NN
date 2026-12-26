@@ -87,9 +87,12 @@ def main() -> None:
     print(f"{args.split}: {args.count} layouts, {args.n} x {args.n} x {args.n}, {args.steps} steps scaled to {args.target}. The baseline is {base}.")
     print(table(ordered, args.steps, args.target))
     if args.pick:
-        # The geometric mean over the layouts is less noisy than the median.
-        cost = lambda row: row["setup"] + row["network"] + row["solve"] * args.target / args.steps
-        name = min((folder.name for folder in args.runs), key=lambda name: np.mean([np.log(cost(layout[0])) for layout in found[name]]))
+        # Trained runs share one cycle, so they also share one time per iteration. That leaves less timing noise in the choice.
+        rows = {folder.name: [layout[0] for layout in found[folder.name]] for folder in args.runs}
+        every = [row for name in rows for row in rows[name]]
+        each = sum(row["solve"] for row in every) / sum(row["iterations"] for row in every)
+        cost = lambda row: row["setup"] + row["network"] + each * row["iterations"] * args.target / args.steps
+        name = min(rows, key=lambda name: np.mean([np.log(cost(row)) for row in rows[name]]))
         args.pick.write_text(name)
         print(f"Lowest total time: {name}")
 
