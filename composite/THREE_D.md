@@ -27,7 +27,7 @@ In 3D it does not. One 64³ layout took 80 s to factorise and 0.3 s per solve.
 | our box multigrid, W-cycle from grid 3 | 9.5 | 15.5 | 168 | 15.2 |
 | hypre BoomerAMG, threshold 0.25 | 6.8 | 32.0 | 587 | 23.4 |
 
-A second run on the same layouts, with the machine quieter and 3 time steps each, gave PFMG 8.9 s, our V-cycle 10.5 s, our W-cycle 10.4 s and BoomerAMG 18.1 s (`results/three/hypre-second-run.md`). PFMG was fastest both times, so it is the method to beat unless our code gets faster.
+A second run on the same layouts, with the machine quieter and 3 time steps each, gave PFMG 8.9 s, our V-cycle 10.5 s, our W-cycle 10.4 s and BoomerAMG 18.1 s (`results/three/hypre-second-run.md`). PFMG was fastest both times. Our code has since become faster than PFMG, see the last section.
 
 On the three fibre layouts (first run) PFMG needs 63 to 79 iterations and the box multigrid 19 to 37, against 7 to 9 for BoomerAMG.
 
@@ -56,3 +56,15 @@ Short trials on 32³ windows, batch 4, checked on 40 validation windows. The num
 | medium network, W-cycle from grid 3 (standard recipe: 0.1655) | 0.1640 | stopped |
 
 So after a short training the networks do little more than a few tuned constants. They can learn more than that: trained on three fixed validation windows for 75 steps, the large network cut the predicted iterations by 22%, 5% and 5%, and the medium one by 17%, 4% and 4%. That shows capacity, not generalisation. The long run therefore uses the large network, more materials and whole layouts.
+
+### The standard box multigrid is now the one to beat
+
+Our box multigrid was rewritten to skip zero weights and to merge the loops of CG. Its iterations did not change. The table compares the old code, the new code and hypre PFMG on 15 validation layouts of 64³. For each layout the three took turns three times, and the fastest turn counts. Each turn solves 4 steps after 3 warm-up steps, scaled to 100 (`results/three/faster-box.md`).
+
+| Conditioner for CG | Iterations per step | ms per iteration | Set-up ms | 100 steps, s |
+|:--|--:|--:|--:|--:|
+| box, W from grid 3, before | 9.5 | 12.7 | 142 | 12.7 |
+| box, W from grid 3, now | 9.5 | 9.2 | 135 | 9.1 |
+| hypre PFMG, red-black Gauss-Seidel | 14.0 | 7.1 | 8 | 10.3 |
+
+The new code is faster than PFMG on 13 of the 15 layouts, and by 30% in the geometric mean, mostly because PFMG needs 60 to 80 iterations on fibres. The baseline for the trained network is therefore the new box W-cycle, unless the second machine says otherwise.

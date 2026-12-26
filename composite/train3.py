@@ -52,6 +52,8 @@ def load(folder: Path, split: str, count: int, window: int) -> torch.Tensor:
             data = np.lib.format.open_memmap(folder / f"partial-{os.getpid()}.npy", "w+", np.float64, (count, 4 + len(TIMES), window, window, window))
             for k, v in enumerate(pool.map(sample, [(split, first + k, window) for k in range(count)], chunksize=2)):
                 data[k] = v
+                if (k + 1) % 250 == 0:
+                    print(f"{k + 1} of {count} made", flush=True)
         data.flush()
         (folder / f"partial-{os.getpid()}.npy").replace(path)
     return torch.from_numpy(np.load(path, mmap_mode="c"))
